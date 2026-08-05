@@ -1,0 +1,589 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Tenant {
+  id                  String              @id @default(uuid())
+  name                String
+  slug                String              @unique
+  isActive            Boolean             @default(true)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  maxStorage          String              @default("100GB")
+  maxUsers            Int                 @default(5)
+  subscriptionPlan    Plan                @default(BASIC)
+  auditLogs           AuditLog[]
+  clients             Client[]
+  projects            Project[]
+  users               User[]
+  equipment           Equipment[]
+  equipmentCategories EquipmentCategory[]
+  tasks               Task[]
+  invoices            Invoice[]
+  payments            Payment[]
+  expenses            Expense[]
+
+  deletedAt    DateTime?
+  version      Int            @default(1)
+  EquipmentKit EquipmentKit[]
+
+  @@map("tenants")
+}
+
+model User {
+  id                   String                @id @default(uuid())
+  email                String
+  passwordHash         String
+  firstName            String?
+  lastName             String?
+  tenantId             String
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  roles                Role[]                @default([MEMBER])
+  assignments          Assignment[]
+  auditLogs            AuditLog[]
+  clientNotes          ClientNote[]
+  settings             Json?
+  comments             Comment[]
+  notifications        Notification[]
+  assignedTasks        Task[]
+  sessions             Session[]
+  equipmentAssignments EquipmentAssignment[]
+  maintenanceReports   MaintenanceLog[]
+  tenant               Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  deletedAt DateTime?
+  version   Int       @default(1)
+
+  @@unique([tenantId, email])
+  @@map("users")
+}
+
+model Client {
+  id          String       @id @default(uuid())
+  firstName   String
+  lastName    String
+  email       String?
+  phone       String?
+  address     String?
+  type        ClientType   @default(WEDDING)
+  status      ClientStatus @default(LEAD)
+  tags        String[]
+  preferences Json?
+  gdprConsent Boolean      @default(false)
+  tenantId    String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  notes       ClientNote[]
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  projects    Project[]
+  invoices    Invoice[]
+
+  deletedAt DateTime?
+  version   Int       @default(1)
+
+  @@index([tenantId])
+  @@map("clients")
+}
+
+model Project {
+  id          String        @id @default(uuid())
+  title       String
+  description String?
+  clientId    String
+  status      ProjectStatus @default(INQUIRY)
+  startDate   DateTime?
+  endDate     DateTime?
+  tenantId    String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  client      Client        @relation(fields: [clientId], references: [id])
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  shoots      Shoot[]
+  comments    Comment[]
+  tasks       Task[]
+  invoices    Invoice[]
+  expenses    Expense[]
+
+  deletedAt DateTime?
+  version   Int       @default(1)
+
+  @@index([tenantId])
+  @@map("projects")
+}
+
+model Shoot {
+  id                   String                @id @default(uuid())
+  title                String
+  description          String?
+  location             String?
+  startsAt             DateTime
+  endsAt               DateTime
+  projectId            String
+  status               ShootStatus           @default(SCHEDULED)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  assignments          Assignment[]
+  checklists           Checklist[]
+  equipmentAssignments EquipmentAssignment[]
+  comments             Comment[]
+  tasks                Task[]
+  project              Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  deletedAt DateTime?
+  version   Int       @default(1)
+
+  @@index([projectId])
+  @@map("shoots")
+}
+
+model Assignment {
+  id      String @id @default(uuid())
+  userId  String
+  shootId String
+  role    String
+  shoot   Shoot  @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id])
+
+  deletedAt DateTime?
+
+  @@unique([userId, shootId])
+  @@map("assignments")
+}
+
+model Checklist {
+  id        String   @id @default(uuid())
+  shootId   String
+  title     String
+  items     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  shoot     Shoot    @relation(fields: [shootId], references: [id], onDelete: Cascade)
+
+  deletedAt DateTime?
+
+  @@map("checklists")
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  token        String   @unique
+  userId       String
+  deviceInfo   String?
+  ipAddress    String?
+  lastActiveAt DateTime @default(now())
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  action     String
+  resourceId String?
+  ipAddress  String?
+  userAgent  String?
+  userId     String
+  tenantId   String
+  createdAt  DateTime @default(now())
+  details    Json?
+  status     String   @default("SUCCESS")
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@map("audit_logs")
+}
+
+model ClientNote {
+  id        String   @id @default(uuid())
+  content   String
+  type      NoteType @default(NOTE)
+  clientId  String
+  authorId  String
+  createdAt DateTime @default(now())
+  author    User     @relation(fields: [authorId], references: [id])
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("client_notes")
+}
+
+enum Plan {
+  BASIC
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  PHOTOGRAPHER
+  EDITOR
+  SUPER_ADMIN
+  MANAGER
+  ACCOUNTANT
+  CAMERAMAN
+  CLIENT
+  FREELANCER
+}
+
+enum ClientType {
+  WEDDING
+  CORPORATE
+  PORTRAIT
+  COMMERCIAL
+  OTHER
+}
+
+enum ClientStatus {
+  LEAD
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum NoteType {
+  NOTE
+  CALL
+  MEETING
+  EMAIL
+}
+
+enum ProjectStatus {
+  INQUIRY
+  CONFIRMED
+  IN_PROGRESS
+  EDITING
+  COMPLETED
+  CANCELLED
+}
+
+enum ShootStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+// 📷 Equipment Management
+
+model EquipmentCategory {
+  id          String      @id @default(uuid())
+  name        String
+  description String?
+  tenantId    String
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  equipment   Equipment[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+  version   Int       @default(1)
+
+  @@index([tenantId])
+  @@map("equipment_categories")
+}
+
+model Equipment {
+  id            String          @id @default(uuid())
+  name          String
+  serialNumber  String?
+  brand         String?
+  model         String?
+  purchaseDate  DateTime?
+  purchasePrice Decimal?        @db.Decimal(10, 2)
+  imageUrl      String? // URL to equipment image
+  status        EquipmentStatus @default(AVAILABLE)
+
+  categoryId String
+  category   EquipmentCategory @relation(fields: [categoryId], references: [id])
+
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  assignments EquipmentAssignment[]
+  kitItems    KitItem[] // Relation to kits
+  maintenanceLogs MaintenanceLog[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+  version   Int       @default(1)
+
+  @@unique([tenantId, serialNumber]) // Unique within tenant
+  @@index([tenantId])
+  @@index([categoryId])
+  @@map("equipment")
+}
+
+model MaintenanceLog {
+  id          String   @id @default(uuid())
+  
+  equipmentId String
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  
+  reportedByUserId String?
+  reportedByUser   User?   @relation(fields: [reportedByUserId], references: [id])
+  
+  type        String   // DAMAGE, ROUTINE, REPAIR
+  description String?
+  cost        Decimal? @db.Decimal(10, 2)
+  
+  status      String   @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED
+  resolvedAt  DateTime?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([equipmentId])
+  @@map("maintenance_logs")
+  
+  comments    Comment[]
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  content   String
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  
+  // Relations (Polymorphic-ish)
+  maintenanceLogId String?
+  maintenanceLog   MaintenanceLog? @relation(fields: [maintenanceLogId], references: [id], onDelete: Cascade)
+  
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  shootId   String?
+  shoot     Shoot?   @relation(fields: [shootId], references: [id], onDelete: Cascade)
+
+  // System Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([maintenanceLogId])
+  @@index([projectId])
+  @@index([shootId])
+  @@index([authorId])
+  @@map("comments")
+}
+
+
+model Notification {
+  id        String   @id @default(uuid())
+  
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  
+  type      String   // 'COMMENT', 'ASSIGNMENT', 'MENTION', 'SYSTEM'
+  title     String
+  message   String
+  
+  // Navigation Helper
+  // e.g. /dashboard/projects/123
+  resourceType String? // 'project', 'shoot', 'maintenance'
+  resourceId   String? 
+  
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  
+  @@index([userId])
+  @@index([isRead])
+  @@map("notifications")
+}
+
+model Task {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  
+  status      String   @default("TODO") // TODO, IN_PROGRESS, REVIEW, DONE
+  priority    String   @default("MEDIUM") // LOW, MEDIUM, HIGH
+  
+  dueDate     DateTime?
+  completedAt DateTime?
+  
+  // Relations
+  assigneeId  String?
+  assignee    User?    @relation(fields: [assigneeId], references: [id])
+  
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  shootId     String?
+  shoot       Shoot?   @relation(fields: [shootId], references: [id])
+  
+  // Multitenancy
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([assigneeId])
+  @@index([projectId])
+  @@index([tenantId])
+  @@map("tasks")
+}
+
+model EquipmentKit {
+  id          String  @id @default(uuid())
+  name        String
+  description String?
+
+  items KitItem[]
+
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+  version   Int       @default(1)
+
+  @@index([tenantId])
+  @@map("equipment_kits")
+}
+
+model KitItem {
+  id    String       @id @default(uuid())
+  kitId String
+  kit   EquipmentKit @relation(fields: [kitId], references: [id], onDelete: Cascade)
+
+  equipmentId String
+  equipment   Equipment @relation(fields: [equipmentId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([kitId, equipmentId])
+  @@map("kit_items")
+}
+
+model EquipmentAssignment {
+  id String @id @default(uuid())
+
+  equipmentId String
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  shootId String?
+  shoot   Shoot?  @relation(fields: [shootId], references: [id])
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id])
+
+  checkedOutAt DateTime  @default(now())
+  dueAt        DateTime?
+  checkedInAt  DateTime?
+
+  deletedAt DateTime?
+
+  @@index([equipmentId])
+  @@index([shootId])
+  @@index([userId])
+  @@map("equipment_assignments")
+}
+
+enum EquipmentStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  RETIRED
+  LOST
+}
+
+// --- FINANCE & POS MODULE ---
+
+model Invoice {
+  id          String   @id @default(uuid())
+  number      String   // Sequential (e.g. INV-001)
+  
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id])
+  
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id])
+  
+  items       InvoiceItem[]
+  payments    Payment[]
+  
+  subtotal    Decimal  @db.Decimal(10, 2)
+  taxRate     Decimal  @default(0) @db.Decimal(5, 2)
+  taxAmount   Decimal  @db.Decimal(10, 2)
+  discount    Decimal  @default(0) @db.Decimal(10, 2)
+  total       Decimal  @db.Decimal(10, 2)
+  balanceDue  Decimal  @db.Decimal(10, 2)
+  
+  status      String   @default("DRAFT") // DRAFT, SENT, PARTIAL, PAID, VOID, OVERDUE
+  dueDate     DateTime
+  issuedDate  DateTime @default(now())
+  
+  notes       String?
+  terms       String?
+  
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  
+  description String
+  quantity    Int      @default(1)
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  total       Decimal  @db.Decimal(10, 2)
+
+  @@map("invoice_items")
+}
+
+model Payment {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+  
+  amount      Decimal  @db.Decimal(10, 2)
+  method      String   // CASH, CARD, TRANSFER, STRIPE
+  reference   String?  // Transaction ID
+  
+  date        DateTime @default(now())
+  recordedBy  String   // UserId
+  
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Expense {
+  id          String   @id @default(uuid())
+  category    String   // TRAVEL, EQUIPMENT, SOFTWARE, SALARY
+  amount      Decimal  @db.Decimal(10, 2)
+  description String?
+  date        DateTime
+  
+  projectId   String?  // Allocate cost to project
+  project     Project? @relation(fields: [projectId], references: [id])
+  
+  receiptUrl  String?
+  
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@map("expenses")
+}

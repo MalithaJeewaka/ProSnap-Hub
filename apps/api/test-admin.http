@@ -1,0 +1,30 @@
+@host = http://localhost:5000
+
+### 1. Login as Super Admin
+# @name login
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "superadmin@lumi.com",
+  "password": "supersecret123!"
+}
+
+### 2. Create a New Tenant (Studio)
+# Requires Token from step 1
+# @token = {{login.response.body.access_token}}
+
+POST {{host}}/tenants
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "name": "Pixel Perfect Studios",
+  "slug": "pixel-perfect",
+  "adminEmail": "owner@pixelperfect.com",
+  "adminPassword": "studio-owner-pass"
+}
+
+### 3. Verify: Get All Tenants
+GET {{host}}/tenants
+Authorization: Bearer {{login.response.body.access_token}}
