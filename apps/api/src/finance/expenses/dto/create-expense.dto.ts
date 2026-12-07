@@ -1,9 +1,46 @@
+import { PartialType } from '@nestjs/mapped-types';
+import { Transform } from 'class-transformer';
+import {
+  IsDateString,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsPositive,
+  IsString,
+  IsUUID,
+  IsUrl,
+  MaxLength,
+} from 'class-validator';
+import { ExpenseCategory } from '@lumi/shared';
 
 export class CreateExpenseDto {
-    category: string;
-    amount: number;
-    description?: string;
-    date: string; // ISO date
-    projectId?: string;
-    receiptUrl?: string;
+  @IsString()
+  @IsIn(Object.values(ExpenseCategory))
+  category: string;
+
+  @IsNumber()
+  @IsPositive()
+  amount: number;
+
+  @Transform(({ value }) => (value === '' ? undefined : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+
+  @IsDateString()
+  date: string;
+
+  @Transform(({ value }) => (value === '' ? null : value))
+  @IsOptional()
+  @IsUUID()
+  projectId?: string | null;
+
+  @Transform(({ value }) => (value === '' ? undefined : value))
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  @MaxLength(1000)
+  receiptUrl?: string;
 }
+
+export class UpdateExpenseDto extends PartialType(CreateExpenseDto) {}

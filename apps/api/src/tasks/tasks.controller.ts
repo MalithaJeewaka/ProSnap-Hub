@@ -1,31 +1,56 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
-import { TasksService } from './tasks.service';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Request,
+} from '@nestjs/common';
+import { Permission } from '@lumi/shared';
+import { RequirePermissions } from '../auth/guards/permissions.guard';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateTaskDto, UpdateTaskDto } from './dto/create-task.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { TasksService } from './tasks.service';
 
 @Controller('tasks')
-@UseGuards(JwtAuthGuard)
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
   @Post()
-  create(@Body() createDto: CreateTaskDto, @Request() req) {
+  @RequirePermissions(Permission.TASKS_MANAGE)
+  create(@Body() createDto: CreateTaskDto, @Request() req: AuthenticatedRequest) {
     return this.tasksService.create(createDto, req.user);
   }
 
   @Get()
+  @RequirePermissions(Permission.TASKS_VIEW)
   findAll(
-    @Query('projectId') projectId: string,
-    @Query('shootId') shootId: string,
-    @Query('assigneeId') assigneeId: string,
-    @Query('status') status: string,
-    @Request() req
+    @Query('projectId') projectId: string | undefined,
+    @Query('shootId') shootId: string | undefined,
+    @Query('assigneeId') assigneeId: string | undefined,
+    @Query('status') status: string | undefined,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.tasksService.findAll(req.user, { projectId, shootId, assigneeId, status });
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateDto: UpdateTaskDto, @Request() req) {
+  @RequirePermissions(Permission.TASKS_MANAGE)
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateDto: UpdateTaskDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
     return this.tasksService.update(id, updateDto, req.user);
+  }
+
+  @Delete(':id')
+  @RequirePermissions(Permission.TASKS_MANAGE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.tasksService.remove(id, req.user);
   }
 }

@@ -1,56 +1,56 @@
 import {
-  Controller,
-  Get,
-  Post,
   Body,
-  Patch,
-  Param,
+  Controller,
   Delete,
-  UseGuards,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
   Request,
 } from '@nestjs/common';
-import { EquipmentCategoriesService } from './equipment-categories.service';
+import { Permission } from '@lumi/shared';
+import { RequirePermissions } from '../auth/guards/permissions.guard';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateEquipmentCategoryDto } from './dto/create-equipment-category.dto';
 import { UpdateEquipmentCategoryDto } from './dto/update-equipment-category.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
-import { Role } from '@prisma/client';
+import { EquipmentCategoriesService } from './equipment-categories.service';
 
 @Controller('equipment-categories')
-@UseGuards(JwtAuthGuard, RolesGuard)
 export class EquipmentCategoriesController {
   constructor(private readonly equipmentCategoriesService: EquipmentCategoriesService) {}
 
   @Post()
-  @Roles(Role.ADMIN, Role.OWNER, Role.SUPER_ADMIN)
-  create(@Body() createDto: CreateEquipmentCategoryDto, @Request() req) {
+  @RequirePermissions(Permission.EQUIPMENT_MANAGE)
+  create(@Body() createDto: CreateEquipmentCategoryDto, @Request() req: AuthenticatedRequest) {
     return this.equipmentCategoriesService.create(createDto, req.user.tenantId);
   }
 
   @Get()
-  findAll(@Request() req) {
+  @RequirePermissions(Permission.EQUIPMENT_VIEW)
+  findAll(@Request() req: AuthenticatedRequest) {
     return this.equipmentCategoriesService.findAll(req.user.tenantId);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string, @Request() req) {
+  @RequirePermissions(Permission.EQUIPMENT_VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.equipmentCategoriesService.findOne(id, req.user.tenantId);
   }
 
   @Patch(':id')
-  @Roles(Role.ADMIN, Role.OWNER, Role.SUPER_ADMIN)
+  @RequirePermissions(Permission.EQUIPMENT_MANAGE)
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDto: UpdateEquipmentCategoryDto,
-    @Request() req,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.equipmentCategoriesService.update(id, updateDto, req.user.tenantId);
   }
 
   @Delete(':id')
-  @Roles(Role.ADMIN, Role.OWNER, Role.SUPER_ADMIN)
-  remove(@Param('id') id: string, @Request() req) {
+  @RequirePermissions(Permission.EQUIPMENT_MANAGE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.equipmentCategoriesService.remove(id, req.user.tenantId);
   }
 }

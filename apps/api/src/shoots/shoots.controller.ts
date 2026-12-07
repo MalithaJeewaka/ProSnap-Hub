@@ -1,59 +1,93 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Request } from '@nestjs/common';
-import { ShootsService } from './shoots.service';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Request,
+} from '@nestjs/common';
+import { Permission } from '@lumi/shared';
+import { RequirePermissions } from '../auth/guards/permissions.guard';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
+import { AssignUserDto } from './dto/assign-user.dto';
 import { CreateShootDto } from './dto/create-shoot.dto';
 import { UpdateShootDto } from './dto/update-shoot.dto';
-import { AssignUserDto } from './dto/assign-user.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
+import { ShootsService } from './shoots.service';
 
 @Controller('shoots')
-@UseGuards(JwtAuthGuard, RolesGuard)
 export class ShootsController {
   constructor(private readonly shootsService: ShootsService) {}
 
   @Post()
-  create(@Request() req, @Body() createShootDto: CreateShootDto) {
-    // Ideally ensure createShootDto.projectId belongs to req.user.tenantId
-    return this.shootsService.create(createShootDto);
+  @RequirePermissions(Permission.SHOOTS_MANAGE)
+  create(@Request() req: AuthenticatedRequest, @Body() createShootDto: CreateShootDto) {
+    return this.shootsService.create(createShootDto, req.user.tenantId);
   }
 
   @Get('availability')
-  checkAvailability(@Request() req, @Query('start') start: string, @Query('end') end: string) {
-      return this.shootsService.checkAvailability(req.user.tenantId, start, end);
+  @RequirePermissions(Permission.SHOOTS_VIEW)
+  checkAvailability(
+    @Request() req: AuthenticatedRequest,
+    @Query('start') start: string,
+    @Query('end') end: string,
+  ) {
+    return this.shootsService.checkAvailability(req.user.tenantId, start, end);
   }
 
   @Get()
+  @RequirePermissions(Permission.SHOOTS_VIEW)
   findAll(
-      @Request() req, 
-      @Query('projectId') projectId?: string,
-      @Query('scope') scope?: 'upcoming' | 'all',
-      @Query('limit') limit?: number
+    @Request() req: AuthenticatedRequest,
+    @Query('projectId') projectId?: string,
+    @Query('scope') scope?: 'upcoming' | 'all',
+    @Query('limit') limit?: number,
   ) {
     return this.shootsService.findAll(req.user.tenantId, projectId, scope, limit);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string, @Request() req) {
+  @RequirePermissions(Permission.SHOOTS_VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.shootsService.findOne(id, req.user.tenantId);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateShootDto: UpdateShootDto, @Request() req) {
+  @RequirePermissions(Permission.SHOOTS_MANAGE)
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateShootDto: UpdateShootDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
     return this.shootsService.update(id, req.user.tenantId, updateShootDto);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string, @Request() req) {
+  @RequirePermissions(Permission.SHOOTS_MANAGE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.shootsService.remove(id, req.user.tenantId);
   }
 
   @Post(':id/assignments')
-  assignUser(@Param('id') id: string, @Body() assignUserDto: AssignUserDto, @Request() req) {
+  @RequirePermissions(Permission.SHOOTS_MANAGE)
+  assignUser(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() assignUserDto: AssignUserDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
     return this.shootsService.assignUser(id, req.user.tenantId, assignUserDto);
   }
 
   @Delete(':id/assignments/:userId')
-  removeAssignment(@Param('id') id: string, @Param('userId') userId: string, @Request() req) {
+  @RequirePermissions(Permission.SHOOTS_MANAGE)
+  removeAssignment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
     return this.shootsService.removeAssignment(id, userId, req.user.tenantId);
   }
 }

@@ -1,44 +1,56 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Request } from '@nestjs/common';
-import { ProjectsService } from './projects.service';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Request,
+} from '@nestjs/common';
+import { Permission } from '@lumi/shared';
+import { RequirePermissions } from '../auth/guards/permissions.guard';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
-import { Role } from '@prisma/client';
+import { ProjectsService } from './projects.service';
 
 @Controller('projects')
-@UseGuards(JwtAuthGuard, RolesGuard)
 export class ProjectsController {
   constructor(private readonly projectsService: ProjectsService) {}
 
   @Post()
-  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
-  create(@Request() req, @Body() createProjectDto: CreateProjectDto) {
+  @RequirePermissions(Permission.PROJECTS_CREATE)
+  create(@Request() req: AuthenticatedRequest, @Body() createProjectDto: CreateProjectDto) {
     return this.projectsService.create(createProjectDto, req.user.tenantId);
   }
 
   @Get()
-  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.PHOTOGRAPHER, Role.EDITOR, Role.MEMBER)
-  findAll(@Request() req) {
+  @RequirePermissions(Permission.PROJECTS_VIEW)
+  findAll(@Request() req: AuthenticatedRequest) {
     return this.projectsService.findAll(req.user.tenantId);
   }
 
   @Get(':id')
-  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.PHOTOGRAPHER, Role.EDITOR, Role.MEMBER)
-  findOne(@Param('id') id: string, @Request() req) {
+  @RequirePermissions(Permission.PROJECTS_VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.projectsService.findOne(id, req.user.tenantId);
   }
 
   @Patch(':id')
-  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
-  update(@Param('id') id: string, @Body() updateProjectDto: UpdateProjectDto, @Request() req) {
+  @RequirePermissions(Permission.PROJECTS_EDIT)
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateProjectDto: UpdateProjectDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
     return this.projectsService.update(id, updateProjectDto, req.user.tenantId);
   }
 
   @Delete(':id')
-  @Roles(Role.OWNER, Role.ADMIN)
-  remove(@Param('id') id: string, @Request() req) {
+  @RequirePermissions(Permission.PROJECTS_DELETE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.projectsService.remove(id, req.user.tenantId);
   }
 }

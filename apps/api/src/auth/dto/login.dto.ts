@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsString, IsUUID, IsOptional } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class LoginDto {
   @IsEmail()
@@ -6,9 +6,15 @@ export class LoginDto {
 
   @IsNotEmpty()
   @IsString()
+  @MaxLength(128)
   password: string;
 
   @IsOptional()
   @IsUUID()
   tenantId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  tenantSlug?: string;
 }

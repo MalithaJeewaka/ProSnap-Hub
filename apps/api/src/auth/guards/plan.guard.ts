@@ -1,7 +1,8 @@
 import { Injectable, CanActivate, ExecutionContext, SetMetadata, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PlanFeature, PLAN_FEATURES } from '../plans';
-import { Plan } from '@prisma/client';
+import { Plan } from '@lumi/shared';
+import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 
 export const PLAN_FEATURE_KEY = 'plan_feature';
 export const RequirePlanFeature = (feature: PlanFeature) => SetMetadata(PLAN_FEATURE_KEY, feature);
@@ -20,12 +21,8 @@ export class PlanGuard implements CanActivate {
       return true;
     }
 
-    const { user } = context.switchToHttp().getRequest();
-    // Assumption: User object includes 'tenant' with subscriptionPlan
-    // If not, we might need to fetch it or ensure AuthService puts it in JWT/Req
-    
-    // For now, let's assume req.user.tenantPlan (we need to inject this in Auth Strategy)
-    const tenantPlan = user.tenant?.subscriptionPlan || 'BASIC'; // Default to Basic if missing
+    const { user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const tenantPlan: Plan = user?.tenantPlan || Plan.BASIC;
 
     if (!this.hasFeature(tenantPlan, requiredFeature)) {
       throw new ForbiddenException(`Your plan (${tenantPlan}) does not support this feature: ${requiredFeature}`);

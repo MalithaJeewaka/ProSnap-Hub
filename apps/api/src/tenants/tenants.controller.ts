@@ -1,38 +1,32 @@
-import { Controller, Post, Body, Get, Patch, UseGuards, Param } from '@nestjs/common';
-import { TenantsService } from './tenants.service';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Permission } from '@lumi/shared';
+import { RequirePermissions } from '../auth/guards/permissions.guard';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
-import { Roles } from '../common/decorators/roles.decorator';
-import { Role } from '@prisma/client';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
+import { TenantsService } from './tenants.service';
 
 @Controller('tenants')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@RequirePermissions(Permission.TENANTS_MANAGE)
 export class TenantsController {
   constructor(private readonly tenantsService: TenantsService) {}
 
   @Post()
-  @Roles(Role.SUPER_ADMIN)
   create(@Body() createTenantDto: CreateTenantDto) {
     return this.tenantsService.create(createTenantDto);
   }
 
   @Get()
-  @Roles(Role.SUPER_ADMIN)
   findAll() {
     return this.tenantsService.findAll();
   }
 
   @Get(':id')
-  @Roles(Role.SUPER_ADMIN)
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.tenantsService.findOne(id);
   }
 
   @Patch(':id')
-  @Roles(Role.SUPER_ADMIN)
-  update(@Param('id') id: string, @Body() updateTenantDto: UpdateTenantDto) {
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() updateTenantDto: UpdateTenantDto) {
     return this.tenantsService.update(id, updateTenantDto);
   }
 }

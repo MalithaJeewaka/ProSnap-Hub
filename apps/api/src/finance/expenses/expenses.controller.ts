@@ -1,36 +1,72 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Request, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Request,
+} from '@nestjs/common';
+import { Permission } from '@lumi/shared';
+import { RequirePermissions } from '../../auth/guards/permissions.guard';
+import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
+import { CreateExpenseDto, UpdateExpenseDto } from './dto/create-expense.dto';
 import { ExpensesService } from './expenses.service';
-import { CreateExpenseDto } from './dto/create-expense.dto';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
 
 @Controller('expenses')
-@UseGuards(JwtAuthGuard, RolesGuard)
 export class ExpensesController {
   constructor(private readonly expensesService: ExpensesService) {}
 
   @Post()
-  create(@Request() req, @Body() dto: CreateExpenseDto) {
+  @RequirePermissions(Permission.FINANCE_MANAGE)
+  create(@Request() req: AuthenticatedRequest, @Body() dto: CreateExpenseDto) {
     return this.expensesService.create(req.user.tenantId, req.user.id, dto);
   }
 
   @Get()
-  findAll(@Request() req, @Query('projectId') projectId?: string) {
+  @RequirePermissions(Permission.FINANCE_VIEW)
+  findAll(@Request() req: AuthenticatedRequest, @Query('projectId') projectId?: string) {
     return this.expensesService.findAll(req.user.tenantId, projectId);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string, @Request() req) {
+  @RequirePermissions(Permission.FINANCE_VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.expensesService.findOne(id, req.user.tenantId);
   }
 
+  @Patch(':id')
+  @RequirePermissions(Permission.FINANCE_MANAGE)
+  updatePatch(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: AuthenticatedRequest,
+    @Body() dto: UpdateExpenseDto,
+  ) {
+    return this.expensesService.update(id, req.user.tenantId, dto);
+  }
+
   @Post(':id')
-  update(@Param('id') id: string, @Request() req, @Body() dto: any) {
-      return this.expensesService.update(id, req.user.tenantId, dto);
+  @RequirePermissions(Permission.FINANCE_MANAGE)
+  updateLegacyPost(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: AuthenticatedRequest,
+    @Body() dto: UpdateExpenseDto,
+  ) {
+    return this.expensesService.update(id, req.user.tenantId, dto);
+  }
+
+  @Delete(':id')
+  @RequirePermissions(Permission.FINANCE_MANAGE)
+  removeDelete(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.expensesService.remove(id, req.user.tenantId);
   }
 
   @Post(':id/remove')
-  remove(@Param('id') id: string, @Request() req) {
-      return this.expensesService.remove(id, req.user.tenantId);
+  @RequirePermissions(Permission.FINANCE_MANAGE)
+  removeLegacyPost(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.expensesService.remove(id, req.user.tenantId);
   }
 }

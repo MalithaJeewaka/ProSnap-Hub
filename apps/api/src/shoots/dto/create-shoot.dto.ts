@@ -1,19 +1,35 @@
-import { IsDateString, IsNotEmpty, IsOptional, IsString, IsUUID, ValidateNested, IsArray } from 'class-validator';
-import { Type } from 'class-transformer';
+import { ShootStatus } from '@prisma/client';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import { CreateAssignmentDto } from './create-assignment.dto';
 import { NestedChecklistDto } from './nested-checklist.dto';
 
 export class CreateShootDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(150)
   title: string;
 
+  @Transform(({ value }) => (value === '' ? undefined : value))
   @IsString()
   @IsOptional()
+  @MaxLength(5000)
   description?: string;
 
+  @Transform(({ value }) => (value === '' ? undefined : value))
   @IsString()
   @IsOptional()
+  @MaxLength(300)
   location?: string;
 
   @IsDateString()
@@ -27,6 +43,10 @@ export class CreateShootDto {
   @IsUUID()
   @IsNotEmpty()
   projectId: string;
+
+  @IsOptional()
+  @IsEnum(ShootStatus)
+  status?: ShootStatus;
 
   @IsArray()
   @IsOptional()

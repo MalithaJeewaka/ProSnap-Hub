@@ -1,12 +1,27 @@
-import { IsEmail, IsNotEmpty, IsString, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import { Plan } from '@prisma/client';
 
 export class CreateTenantDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(100)
   name: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
+    message: 'slug must contain lowercase letters, numbers, and single hyphens only',
+  })
   slug: string;
 
   @IsEmail()
@@ -14,10 +29,11 @@ export class CreateTenantDto {
   adminEmail: string;
 
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
+  @MaxLength(128)
   adminPassword: string;
 
-  @IsString()
-  @IsNotEmpty()
-  subscriptionPlan: string;
+  @IsOptional()
+  @IsEnum(Plan)
+  subscriptionPlan?: Plan;
 }

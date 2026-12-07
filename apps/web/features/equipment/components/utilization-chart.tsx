@@ -7,9 +7,10 @@ interface UtilizationChartProps {
 }
 
 export function UtilizationChart({ daysOut }: UtilizationChartProps) {
+  const safeDaysOut = Math.max(0, Math.min(30, daysOut));
   const data = [
-    { name: 'Utilized', value: daysOut, color: '#3b82f6' }, // Blue
-    { name: 'Idle', value: 30 - daysOut, color: '#e5e7eb' }, // Gray
+    { name: 'Utilized', value: safeDaysOut, color: '#3b82f6' }, // Blue
+    { name: 'Idle', value: 30 - safeDaysOut, color: '#e5e7eb' }, // Gray
   ];
 
   if (daysOut === 0) {
@@ -39,7 +40,7 @@ export function UtilizationChart({ daysOut }: UtilizationChartProps) {
             ))}
           </Pie>
           <Tooltip 
-            formatter={(value: number) => [`${value} Days`, 'Time']}
+            formatter={(value) => [`${value ?? 0} Days`, 'Time']}
             contentStyle={{ borderRadius: '8px', fontSize: '12px' }}
           />
         </PieChart>

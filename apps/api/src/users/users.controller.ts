@@ -1,52 +1,72 @@
-import { Controller, Post, Body, UseGuards, Request, Get, Patch, Delete, Param } from '@nestjs/common';
-import { UsersService } from './users.service';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Request,
+  forwardRef,
+} from '@nestjs/common';
+import { Permission, Role } from '@lumi/shared';
+import { AuthService } from '../auth/auth.service';
+import { InviteStaffDto } from '../auth/dto/invite-staff.dto';
+import { RequirePermissions } from '../auth/guards/permissions.guard';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
-import { Role } from '@prisma/client';
-import * as argon2 from 'argon2';
+import { UsersService } from './users.service';
 
 @Controller('users')
-@UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService: AuthService,
+  ) {}
 
   @Post()
-  @Roles(Role.OWNER, Role.ADMIN)
-  async create(@Request() req, @Body() createUserDto: CreateUserDto) {
-    const user = req.user;
-    const { password, ...userData } = createUserDto;
-    const hashedPassword = await argon2.hash(password);
+  @RequirePermissions(Permission.USERS_MANAGE)
+  create(@Request() req: AuthenticatedRequest, @Body() createUserDto: CreateUserDto) {
+    return this.usersService.createForTenant(createUserDto, req.user);
+  }
 
-    return this.usersService.create({
-      ...userData,
-      passwordHash: hashedPassword,
-      tenant: {
-        connect: { id: user.tenantId },
-      },
-      roles: createUserDto.roles || [Role.MEMBER],
-    });
+  @Post('invite')
+  @RequirePermissions(Permission.USERS_MANAGE)
+  invite(@Request() req: AuthenticatedRequest, @Body() inviteDto: InviteStaffDto) {
+    return this.authService.createStaffInvite(req.user, inviteDto);
+  }
+
+  @Get('profile')
+  getProfile(@Request() req: AuthenticatedRequest) {
+    return req.user;
   }
 
   @Get()
-  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
-  async findAll(@Request() req) {
+  @RequirePermissions(Permission.USERS_VIEW)
+  findAll(@Request() req: AuthenticatedRequest) {
     if (req.user.roles.includes(Role.SUPER_ADMIN)) {
       return this.usersService.findAllGlobal();
     }
     return this.usersService.findAllByTenant(req.user.tenantId);
   }
+
   @Patch(':id')
-  @Roles(Role.OWNER, Role.ADMIN)
-  async update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.usersService.update(id, updateUserDto);
+  @RequirePermissions(Permission.USERS_MANAGE)
+  update(
+    @Request() req: AuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateUserDto: UpdateUserDto,
+  ) {
+    return this.usersService.updateForTenant(id, updateUserDto, req.user);
   }
 
   @Delete(':id')
-  @Roles(Role.OWNER, Role.ADMIN)
-  async remove(@Param('id') id: string) {
-    return this.usersService.remove(id);
+  @RequirePermissions(Permission.USERS_MANAGE)
+  remove(@Request() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.removeForTenant(id, req.user);
   }
 }

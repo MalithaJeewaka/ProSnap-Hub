@@ -1,61 +1,119 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, Role as PrismaRole, User } from '@prisma/client';
+import * as argon2 from 'argon2';
+import { AuthUser, Role, TENANT_ASSIGNABLE_ROLES } from '@lumi/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { User, Prisma } from '@prisma/client';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+
+export const SAFE_USER_SELECT = {
+  id: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  roles: true,
+  tenantId: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.UserSelect;
 
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  async findOne(email: string, tenantId?: string): Promise<(User & { tenant: any }) | null> {
+  private assertAssignableRoles(roles: readonly string[] | undefined, actor: AuthUser): PrismaRole[] | undefined {
+    if (!roles) return undefined;
+    for (const role of roles) {
+      if (!(TENANT_ASSIGNABLE_ROLES as readonly string[]).includes(role)) {
+        throw new ForbiddenException(`Cannot assign restricted platform role "${role}"`);
+      }
+      if (role === Role.OWNER && !actor.roles.includes(Role.OWNER) && !actor.roles.includes(Role.SUPER_ADMIN)) {
+        throw new ForbiddenException('Only a Studio Owner can grant the OWNER role');
+      }
+    }
+    return roles as PrismaRole[];
+  }
+
+  async findOne(email: string, tenantId?: string): Promise<(User & { tenant: unknown }) | null> {
+    const normalizedEmail = email.trim().toLowerCase();
     if (tenantId) {
       return this.prisma.user.findUnique({
         where: {
           tenantId_email: {
             tenantId,
-            email,
+            email: normalizedEmail,
           },
         },
-        include: { tenant: true }
+        include: { tenant: true },
       });
     }
 
-    // Global search (find first user with this email)
     return this.prisma.user.findFirst({
-      where: { email },
-      include: { tenant: true }
+      where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
+      include: { tenant: true },
     });
   }
 
-  async create(data: Prisma.UserCreateInput): Promise<User> {
-    // Check usage limits
-    if (data.tenant && data.tenant.connect && data.tenant.connect.id) {
-       const tenantId = data.tenant.connect.id;
-       
-       // Get Tenant Limits
-       const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
-       if (tenant) {
-          const userCount = await this.prisma.user.count({ where: { tenantId } });
-          
-          if (userCount >= tenant.maxUsers) {
-             throw new Error(`Plan limit reached. Your plan allows max ${tenant.maxUsers} users.`);
-          }
-       }
-    }
+  async createForTenant(dto: CreateUserDto, actor: AuthUser) {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const safeRoles = this.assertAssignableRoles(dto.roles, actor) ?? [PrismaRole.MEMBER];
+    const passwordHash = await argon2.hash(dto.password);
 
-    return this.prisma.user.create({
-      data,
+    return this.prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.findUnique({ where: { id: actor.tenantId } });
+      if (!tenant || !tenant.isActive || tenant.deletedAt !== null) {
+        throw new ForbiddenException('Studio is not active');
+      }
+
+      const existing = await tx.user.findFirst({
+        where: {
+          tenantId: actor.tenantId,
+          email: { equals: normalizedEmail, mode: 'insensitive' },
+        },
+      });
+      if (existing) {
+        throw new ConflictException('A staff member with this email already exists in your studio');
+      }
+
+      const userCount = await tx.user.count({ where: { tenantId: actor.tenantId } });
+      if (userCount >= tenant.maxUsers) {
+        throw new ForbiddenException(
+          `Plan limit reached. Your plan allows a maximum of ${tenant.maxUsers} users.`,
+        );
+      }
+
+      return tx.user.create({
+        data: {
+          email: normalizedEmail,
+          passwordHash,
+          firstName: dto.firstName?.trim() || null,
+          lastName: dto.lastName?.trim() || null,
+          tenantId: actor.tenantId,
+          roles: safeRoles,
+        },
+        select: SAFE_USER_SELECT,
+      });
     });
   }
 
-  async findAllByTenant(tenantId: string): Promise<User[]> {
+  async findAllByTenant(tenantId: string) {
     return this.prisma.user.findMany({
       where: { tenantId },
+      select: SAFE_USER_SELECT,
+      orderBy: { createdAt: 'desc' },
     });
   }
 
-  async findAllGlobal(): Promise<(User & { tenant: { name: string; slug: string } })[]> {
+  async findAllGlobal() {
     return this.prisma.user.findMany({
-      include: {
+      select: {
+        ...SAFE_USER_SELECT,
         tenant: {
           select: {
             name: true,
@@ -66,17 +124,82 @@ export class UsersService {
       orderBy: { createdAt: 'desc' },
     });
   }
-  async update(id: string, data: Prisma.UserUpdateInput): Promise<User> {
+
+  async updateForTenant(id: string, dto: UpdateUserDto, actor: AuthUser) {
+    const isSuperAdmin = actor.roles.includes(Role.SUPER_ADMIN);
+    const target = await this.prisma.user.findFirst({
+      where: isSuperAdmin ? { id } : { id, tenantId: actor.tenantId },
+    });
+
+    if (!target) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (
+      target.roles.includes(PrismaRole.OWNER) &&
+      !actor.roles.includes(Role.OWNER) &&
+      !isSuperAdmin
+    ) {
+      throw new ForbiddenException('Only a Studio Owner can modify another Owner account');
+    }
+
+    if (target.roles.includes(PrismaRole.SUPER_ADMIN) && !isSuperAdmin) {
+      throw new ForbiddenException('Cannot modify a Super Admin account');
+    }
+
+    const safeRoles = this.assertAssignableRoles(dto.roles, actor);
+    const updateData: Prisma.UserUpdateInput = {};
+
+    if (dto.firstName !== undefined) updateData.firstName = dto.firstName.trim();
+    if (dto.lastName !== undefined) updateData.lastName = dto.lastName.trim();
+    if (dto.email !== undefined) updateData.email = dto.email.trim().toLowerCase();
+    if (safeRoles !== undefined) updateData.roles = safeRoles;
+    if (dto.password !== undefined) {
+      updateData.passwordHash = await argon2.hash(dto.password);
+    }
+
     return this.prisma.user.update({
-      where: { id },
-      data,
+      where: { id: target.id },
+      data: updateData,
+      select: SAFE_USER_SELECT,
     });
   }
 
-  async remove(id: string): Promise<User> {
-    return this.prisma.user.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+  async removeForTenant(id: string, actor: AuthUser) {
+    if (id === actor.id) {
+      throw new BadRequestException('You cannot delete your own active account');
+    }
+
+    const isSuperAdmin = actor.roles.includes(Role.SUPER_ADMIN);
+    const target = await this.prisma.user.findFirst({
+      where: isSuperAdmin ? { id } : { id, tenantId: actor.tenantId },
+    });
+
+    if (!target) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (
+      target.roles.includes(PrismaRole.OWNER) &&
+      !actor.roles.includes(Role.OWNER) &&
+      !isSuperAdmin
+    ) {
+      throw new ForbiddenException('Only a Studio Owner can remove another Owner');
+    }
+
+    if (target.roles.includes(PrismaRole.SUPER_ADMIN) && !isSuperAdmin) {
+      throw new ForbiddenException('Cannot remove a Super Admin account');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      // Revoke all active sessions immediately when removing a user
+      await tx.session.deleteMany({ where: { userId: target.id } });
+
+      return tx.user.update({
+        where: { id: target.id },
+        data: { deletedAt: new Date() },
+        select: SAFE_USER_SELECT,
+      });
     });
   }
 }

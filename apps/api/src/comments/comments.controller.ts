@@ -1,29 +1,48 @@
-import { Controller, Get, Post, Body, Param, Delete, UseGuards, Request, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Request,
+} from '@nestjs/common';
+import { Permission } from '@lumi/shared';
+import { RequirePermissions } from '../auth/guards/permissions.guard';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CommentsService } from './comments.service';
 import { CreateCommentDto } from './dto/create-comment.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 
 @Controller('comments')
-@UseGuards(JwtAuthGuard)
 export class CommentsController {
   constructor(private readonly commentsService: CommentsService) {}
 
   @Post()
-  create(@Body() createDto: CreateCommentDto, @Request() req) {
-    return this.commentsService.create(createDto, req.user.id);
+  @RequirePermissions(Permission.COMMENTS_CREATE)
+  create(@Body() createDto: CreateCommentDto, @Request() req: AuthenticatedRequest) {
+    return this.commentsService.create(createDto, req.user);
   }
 
   @Get()
+  @RequirePermissions(Permission.COMMENTS_VIEW)
   findAll(
+    @Request() req: AuthenticatedRequest,
     @Query('projectId') projectId?: string,
     @Query('shootId') shootId?: string,
     @Query('maintenanceLogId') maintenanceLogId?: string,
   ) {
-    return this.commentsService.findAll({ projectId, shootId, maintenanceLogId });
+    return this.commentsService.findAll(req.user.tenantId, {
+      projectId,
+      shootId,
+      maintenanceLogId,
+    });
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string, @Request() req) {
-    return this.commentsService.remove(id, req.user.id);
+  @RequirePermissions(Permission.COMMENTS_CREATE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.commentsService.remove(id, req.user);
   }
 }

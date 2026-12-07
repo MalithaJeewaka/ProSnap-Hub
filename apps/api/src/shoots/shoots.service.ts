@@ -1,65 +1,123 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { SAFE_USER_SELECT } from '../users/users.service';
+import { AssignUserDto } from './dto/assign-user.dto';
 import { CreateShootDto } from './dto/create-shoot.dto';
 import { UpdateShootDto } from './dto/update-shoot.dto';
-import { PrismaService } from '../prisma/prisma.service';
-import { AssignUserDto } from './dto/assign-user.dto';
 
 @Injectable()
 export class ShootsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async checkAvailability(tenantId: string, startsAt: string, endsAt: string) {
-    const start = new Date(startsAt);
-    const end = new Date(endsAt);
-
-    const assignments = await this.prisma.assignment.findMany({
-        where: {
-            shoot: {
-                project: { tenantId },
-                startsAt: { lte: end },
-                endsAt: { gte: start }
-            }
-        },
-        include: { shoot: true }
-    });
-
-    // Map to simple structure: userId -> conflicting shoot info
-    const busyUsers = assignments.map(a => ({
-        userId: a.userId,
-        shootTitle: a.shoot.title,
-        shootId: a.shootId
-    }));
-
-    return busyUsers;
+  private parseValidDateRange(startsAtStr: string, endsAtStr: string): { start: Date; end: Date } {
+    const start = new Date(startsAtStr);
+    const end = new Date(endsAtStr);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new BadRequestException('Invalid shoot start or end date');
+    }
+    if (end < start) {
+      throw new BadRequestException('Shoot end time cannot be earlier than start time');
+    }
+    return { start, end };
   }
 
-  private async validateAssignmentConflict(userId: string, startsAt: Date, endsAt: Date, excludeShootId?: string) {
-    const conflictingAssignment = await this.prisma.assignment.findFirst({
-        where: {
-            userId: userId,
-            shoot: {
-                id: excludeShootId ? { not: excludeShootId } : undefined,
-                startsAt: { lte: endsAt },
-                endsAt: { gte: startsAt }
-            }
-        },
-        include: { shoot: true }
+  private async assertProjectOwnership(projectId: string, tenantId: string): Promise<void> {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, tenantId },
+      select: { id: true },
     });
-
-    if (conflictingAssignment) {
-        throw new ConflictException(`User is already assigned to "${conflictingAssignment.shoot.title}" during this time.`);
+    if (!project) {
+      throw new BadRequestException('Project not found in this studio');
     }
   }
 
-  async create(createShootDto: CreateShootDto) {
-    const start = new Date(createShootDto.startsAt);
-    const end = new Date(createShootDto.endsAt);
+  private async assertUsersBelongToTenant(userIds: string[], tenantId: string): Promise<void> {
+    if (userIds.length === 0) return;
+    const uniqueIds = Array.from(new Set(userIds));
+    const validCount = await this.prisma.user.count({
+      where: {
+        id: { in: uniqueIds },
+        tenantId,
+      },
+    });
+    if (validCount !== uniqueIds.length) {
+      throw new BadRequestException('One or more assigned staff members do not belong to this studio');
+    }
+  }
 
-    // Validate all assignments before creation
-    if (createShootDto.assignments) {
-        for (const assignment of createShootDto.assignments) {
-            await this.validateAssignmentConflict(assignment.userId, start, end);
-        }
+  async checkAvailability(tenantId: string, startsAt: string, endsAt: string) {
+    if (!startsAt || !endsAt) {
+      return [];
+    }
+    const { start, end } = this.parseValidDateRange(startsAt, endsAt);
+
+    const assignments = await this.prisma.assignment.findMany({
+      where: {
+        deletedAt: null,
+        shoot: {
+          deletedAt: null,
+          project: { tenantId },
+          startsAt: { lte: end },
+          endsAt: { gte: start },
+        },
+      },
+      include: { shoot: { select: { id: true, title: true } } },
+    });
+
+    return assignments.map((a) => ({
+      userId: a.userId,
+      shootTitle: a.shoot.title,
+      shootId: a.shootId,
+    }));
+  }
+
+  private async validateAssignmentConflict(
+    tenantId: string,
+    userId: string,
+    startsAt: Date,
+    endsAt: Date,
+    excludeShootId?: string,
+  ): Promise<void> {
+    const conflictingAssignment = await this.prisma.assignment.findFirst({
+      where: {
+        userId,
+        deletedAt: null,
+        shoot: {
+          deletedAt: null,
+          project: { tenantId },
+          id: excludeShootId ? { not: excludeShootId } : undefined,
+          startsAt: { lte: endsAt },
+          endsAt: { gte: startsAt },
+        },
+      },
+      include: { shoot: { select: { title: true } } },
+    });
+
+    if (conflictingAssignment) {
+      throw new ConflictException(
+        `User is already assigned to "${conflictingAssignment.shoot.title}" during this time.`,
+      );
+    }
+  }
+
+  async create(createShootDto: CreateShootDto, tenantId: string) {
+    await this.assertProjectOwnership(createShootDto.projectId, tenantId);
+    const { start, end } = this.parseValidDateRange(createShootDto.startsAt, createShootDto.endsAt);
+
+    if (createShootDto.assignments && createShootDto.assignments.length > 0) {
+      await this.assertUsersBelongToTenant(
+        createShootDto.assignments.map((a) => a.userId),
+        tenantId,
+      );
+      for (const assignment of createShootDto.assignments) {
+        await this.validateAssignmentConflict(tenantId, assignment.userId, start, end);
+      }
     }
 
     return this.prisma.shoot.create({
@@ -70,52 +128,74 @@ export class ShootsService {
         startsAt: start,
         endsAt: end,
         projectId: createShootDto.projectId,
-        assignments: {
-            create: createShootDto.assignments?.map(a => ({
+        status: createShootDto.status,
+        assignments: createShootDto.assignments
+          ? {
+              create: createShootDto.assignments.map((a) => ({
                 userId: a.userId,
-                role: a.role
-            }))
-        },
-        checklists: {
-            create: createShootDto.checklists?.map(c => ({
+                role: a.role,
+              })),
+            }
+          : undefined,
+        checklists: createShootDto.checklists
+          ? {
+              create: createShootDto.checklists.map((c) => ({
                 title: c.title,
-                items: c.items as any || []
-            }))
-        }
+                items: (c.items ?? []) as unknown as Prisma.InputJsonValue,
+              })),
+            }
+          : undefined,
       },
       include: {
         project: true,
         assignments: {
-            include: { user: true }
+          where: { deletedAt: null },
+          include: { user: { select: SAFE_USER_SELECT } },
         },
-        checklists: true
-      }
+        checklists: {
+          where: { deletedAt: null },
+        },
+      },
     });
   }
 
-  async findAll(tenantId: string, projectId?: string, scope?: 'upcoming' | 'all', limit?: number) {
-    const where: any = {
-        project: {
-            tenantId: tenantId,
-            ...(projectId ? { id: projectId } : {})
-        }
+  async findAll(
+    tenantId: string,
+    projectId?: string,
+    scope?: 'upcoming' | 'all',
+    limit?: number,
+  ) {
+    const where: Prisma.ShootWhereInput = {
+      project: {
+        tenantId,
+        ...(projectId ? { id: projectId } : {}),
+      },
     };
 
-    let orderBy: any = { startsAt: 'desc' }; // Default current logic
+    let orderBy: Prisma.ShootOrderByWithRelationInput = { startsAt: 'desc' };
 
     if (scope === 'upcoming') {
-        where.startsAt = { gte: new Date() };
-        orderBy = { startsAt: 'asc' }; // Upcoming should be nearest first
+      where.startsAt = { gte: new Date() };
+      orderBy = { startsAt: 'asc' };
     }
 
+    const safeLimit = limit ? Math.min(Math.max(1, Number(limit)), 200) : undefined;
+
     return this.prisma.shoot.findMany({
-        where,
-        orderBy,
-        take: limit ? Number(limit) : undefined,
-        include: {
-            project: { select: { title: true } },
-            assignments: { include: { user: { select: { firstName: true, lastName: true } } } }
-        }
+      where,
+      orderBy,
+      take: safeLimit,
+      include: {
+        project: { select: { id: true, title: true } },
+        assignments: {
+          where: { deletedAt: null },
+          include: {
+            user: {
+              select: { id: true, firstName: true, lastName: true, email: true },
+            },
+          },
+        },
+      },
     });
   }
 
@@ -123,46 +203,49 @@ export class ShootsService {
     const shoot = await this.prisma.shoot.findFirst({
       where: {
         id,
-        project: {
-            tenantId
-        }
+        project: { tenantId },
       },
       include: {
+        project: { select: { id: true, title: true, tenantId: true } },
         assignments: {
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        email: true,
-                        roles: true
-                    }
-                }
-            }
-        }
-      }
+          where: { deletedAt: null },
+          include: {
+            user: { select: SAFE_USER_SELECT },
+          },
+        },
+        checklists: {
+          where: { deletedAt: null },
+        },
+      },
     });
-    
+
     if (!shoot) {
-        throw new NotFoundException(`Shoot with ID ${id} not found`);
+      throw new NotFoundException(`Shoot with ID ${id} not found`);
     }
 
     return shoot;
   }
 
   async update(id: string, tenantId: string, updateShootDto: UpdateShootDto) {
-    await this.findOne(id, tenantId);
-    // Separate assignments if present, as update handles them differently or not at all here
-    // For now, we utilize the specific assignment endpoints for updates, so we strip it.
-    const { assignments, ...rest } = updateShootDto as any;
+    const existing = await this.findOne(id, tenantId);
+
+    if (updateShootDto.projectId && updateShootDto.projectId !== existing.projectId) {
+      await this.assertProjectOwnership(updateShootDto.projectId, tenantId);
+    }
+
+    const nextStartsAtStr = updateShootDto.startsAt ?? existing.startsAt.toISOString();
+    const nextEndsAtStr = updateShootDto.endsAt ?? existing.endsAt.toISOString();
+    const { start, end } = this.parseValidDateRange(nextStartsAtStr, nextEndsAtStr);
+
+    const { assignments: _ignoredAssignments, checklists: _ignoredChecklists, ...rest } =
+      updateShootDto;
 
     return this.prisma.shoot.update({
       where: { id },
       data: {
         ...rest,
-        startsAt: rest.startsAt ? new Date(rest.startsAt) : undefined,
-        endsAt: rest.endsAt ? new Date(rest.endsAt) : undefined,
+        startsAt: updateShootDto.startsAt ? start : undefined,
+        endsAt: updateShootDto.endsAt ? end : undefined,
       },
     });
   }
@@ -175,53 +258,59 @@ export class ShootsService {
   }
 
   async assignUser(id: string, tenantId: string, assignUserDto: AssignUserDto) {
-    const shoot = await this.findOne(id, tenantId); // Check ownership & get times
+    const shoot = await this.findOne(id, tenantId);
+    await this.assertUsersBelongToTenant([assignUserDto.userId], tenantId);
 
     await this.validateAssignmentConflict(
-        assignUserDto.userId, 
-        shoot.startsAt, 
-        shoot.endsAt, 
-        id
+      tenantId,
+      assignUserDto.userId,
+      shoot.startsAt,
+      shoot.endsAt,
+      id,
     );
 
+    // Explicitly clear deletedAt on upsert so previously unassigned staff become active again
     return this.prisma.assignment.upsert({
-        where: {
-            userId_shootId: {
-                userId: assignUserDto.userId,
-                shootId: id
-            }
+      where: {
+        userId_shootId: {
+          userId: assignUserDto.userId,
+          shootId: id,
         },
-        update: {
-            role: assignUserDto.role
+      },
+      update: {
+        role: assignUserDto.role,
+        deletedAt: null,
+      },
+      create: {
+        shootId: id,
+        userId: assignUserDto.userId,
+        role: assignUserDto.role,
+      },
+      include: {
+        user: {
+          select: SAFE_USER_SELECT,
         },
-        create: {
-            shootId: id,
-            userId: assignUserDto.userId,
-            role: assignUserDto.role
-        },
-        include: {
-            user: {
-                 select: {
-                    id: true,
-                    firstName: true,
-                    lastName: true,
-                    email: true
-                }
-            }
-        }
+      },
     });
   }
 
   async removeAssignment(id: string, userId: string, tenantId: string) {
-    await this.findOne(id, tenantId); // Check ownership
-    
+    await this.findOne(id, tenantId);
+
+    const existing = await this.prisma.assignment.findFirst({
+      where: { shootId: id, userId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Assignment not found');
+    }
+
     return this.prisma.assignment.delete({
-        where: {
-            userId_shootId: {
-                userId,
-                shootId: id
-            }
-        }
+      where: {
+        userId_shootId: {
+          userId,
+          shootId: id,
+        },
+      },
     });
   }
 }

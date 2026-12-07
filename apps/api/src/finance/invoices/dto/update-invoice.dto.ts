@@ -1,16 +1,4 @@
-export class UpdateInvoiceItemDto {
-  id?: string; // If present, update. If missing, create.
-  description?: string;
-  quantity?: number;
-  unitPrice?: number;
-}
+import { PartialType } from '@nestjs/mapped-types';
+import { CreateInvoiceDto } from './create-invoice.dto';
 
-export class UpdateInvoiceDto {
-  status?: string;
-  notes?: string;
-  terms?: string;
-  dueDate?: string;
-  items?: UpdateInvoiceItemDto[];
-  taxRate?: number;
-  discount?: number;
-}
+export class UpdateInvoiceDto extends PartialType(CreateInvoiceDto) {}

@@ -1,17 +1,19 @@
-import { IsNotEmpty, IsOptional, IsString, IsArray, ArrayUnique } from 'class-validator';
+import { ArrayUnique, IsArray, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class CreateEquipmentKitDto {
   @IsNotEmpty()
   @IsString()
+  @MaxLength(120)
   name: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   description?: string;
 
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @IsUUID('4', { each: true })
   @ArrayUnique()
   equipmentIds?: string[];
 }

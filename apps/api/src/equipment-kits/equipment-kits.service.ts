@@ -4,38 +4,75 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EquipmentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEquipmentKitDto } from './dto/create-equipment-kit.dto';
 import { UpdateEquipmentKitDto } from './dto/update-equipment-kit.dto';
-import { EquipmentStatus } from '@prisma/client';
 
 @Injectable()
 export class EquipmentKitsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(createDto: CreateEquipmentKitDto, tenantId: string) {
-    const { equipmentIds, ...data } = createDto;
+  private async assertEquipmentIdsBelongToTenant(
+    equipmentIds: string[] | undefined,
+    tenantId: string,
+  ): Promise<void> {
+    if (!equipmentIds || equipmentIds.length === 0) return;
+    const uniqueIds = Array.from(new Set(equipmentIds));
+    const count = await this.prisma.equipment.count({
+      where: {
+        id: { in: uniqueIds },
+        tenantId,
+      },
+    });
+    if (count !== uniqueIds.length) {
+      throw new BadRequestException(
+        'One or more equipment items were not found or do not belong to this studio',
+      );
+    }
+  }
 
-    // Verify all equipment belongs to tenant
-    if (equipmentIds && equipmentIds.length > 0) {
-      const count = await this.prisma.equipment.count({
-        where: {
-          id: { in: equipmentIds },
-          tenantId,
-        },
+  private async assertCheckoutTargetsOwnership(
+    tenantId: string,
+    shootId?: string,
+    userId?: string,
+  ): Promise<void> {
+    if (!shootId && !userId) {
+      throw new BadRequestException('Must assign kit checkout to either a Shoot or a Staff member');
+    }
+    if (shootId) {
+      const shoot = await this.prisma.shoot.findFirst({
+        where: { id: shootId, project: { tenantId } },
+        select: { id: true },
       });
-      if (count !== equipmentIds.length) {
-        throw new BadRequestException('One or more equipment items not found or do not belong to this tenant');
+      if (!shoot) {
+        throw new BadRequestException('Target shoot not found in this studio');
       }
     }
+    if (userId) {
+      const user = await this.prisma.user.findFirst({
+        where: { id: userId, tenantId },
+        select: { id: true },
+      });
+      if (!user) {
+        throw new BadRequestException('Target user not found in this studio');
+      }
+    }
+  }
+
+  async create(createDto: CreateEquipmentKitDto, tenantId: string) {
+    const { equipmentIds, ...data } = createDto;
+    await this.assertEquipmentIdsBelongToTenant(equipmentIds, tenantId);
 
     return this.prisma.equipmentKit.create({
       data: {
         ...data,
         tenantId,
-        items: {
-          create: equipmentIds?.map((id) => ({ equipmentId: id })),
-        },
+        items: equipmentIds
+          ? {
+              create: equipmentIds.map((eqId) => ({ equipmentId: eqId })),
+            }
+          : undefined,
       },
       include: {
         items: {
@@ -47,7 +84,7 @@ export class EquipmentKitsService {
 
   async findAll(tenantId: string) {
     return this.prisma.equipmentKit.findMany({
-      where: { tenantId },
+      where: { tenantId, deletedAt: null },
       include: {
         items: {
           include: { equipment: true },
@@ -59,7 +96,7 @@ export class EquipmentKitsService {
 
   async findOne(id: string, tenantId: string) {
     const kit = await this.prisma.equipmentKit.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, deletedAt: null },
       include: {
         items: {
           include: { equipment: true },
@@ -68,7 +105,7 @@ export class EquipmentKitsService {
     });
 
     if (!kit) {
-      throw new NotFoundException(`Kit not found`);
+      throw new NotFoundException('Kit not found');
     }
 
     return kit;
@@ -76,86 +113,105 @@ export class EquipmentKitsService {
 
   async update(id: string, updateDto: UpdateEquipmentKitDto, tenantId: string) {
     await this.findOne(id, tenantId);
-    
     const { equipmentIds, ...data } = updateDto;
+    await this.assertEquipmentIdsBelongToTenant(equipmentIds, tenantId);
 
     return this.prisma.$transaction(async (tx) => {
-      // 1. Update basic info
-      let kit = await tx.equipmentKit.update({
+      await tx.equipmentKit.update({
         where: { id },
-        data: data,
+        data,
       });
 
-      // 2. Update Items if provided
       if (equipmentIds) {
-        // Wipe existing items
         await tx.kitItem.deleteMany({ where: { kitId: id } });
-        
-        // Add new items
-        await tx.equipmentKit.update({
-            where: { id },
-            data: {
-                items: {
-                    create: equipmentIds.map(eqId => ({ equipmentId: eqId }))
-                }
-            }
-        });
+        if (equipmentIds.length > 0) {
+          await tx.kitItem.createMany({
+            data: equipmentIds.map((eqId) => ({ kitId: id, equipmentId: eqId })),
+          });
+        }
       }
 
-      return this.prisma.equipmentKit.findUnique({
-          where: { id },
-          include: { items: { include: { equipment: true } } }
+      // Read through `tx` (not `this.prisma`) so uncommitted kit items are accurately returned
+      return tx.equipmentKit.findUniqueOrThrow({
+        where: { id },
+        include: { items: { include: { equipment: true } } },
       });
     });
   }
 
   async remove(id: string, tenantId: string) {
     await this.findOne(id, tenantId);
-    return this.prisma.equipmentKit.delete({
+    return this.prisma.equipmentKit.update({
       where: { id },
+      data: { deletedAt: new Date() },
     });
   }
 
-  // Action: Check Out Kit
-  async checkOut(id: string, tenantId: string, shootId?: string, userId?: string, dueAt?: Date) {
+  async checkOut(
+    id: string,
+    tenantId: string,
+    shootId?: string,
+    userId?: string,
+    dueAt?: Date,
+  ) {
     const kit = await this.findOne(id, tenantId);
-    
+
     if (kit.items.length === 0) {
-        throw new BadRequestException('This kit has no items');
+      throw new BadRequestException('This kit has no equipment items');
     }
 
-    // Check availability of ALL items
+    await this.assertCheckoutTargetsOwnership(tenantId, shootId, userId);
+
+    if (dueAt && Number.isNaN(dueAt.getTime())) {
+      throw new BadRequestException('Invalid due date');
+    }
+
     const unavailableItems = kit.items.filter(
-        item => item.equipment.status !== EquipmentStatus.AVAILABLE
+      (item) => item.equipment.status !== EquipmentStatus.AVAILABLE,
     );
-
     if (unavailableItems.length > 0) {
-        const names = unavailableItems.map(i => i.equipment.name).join(', ');
-        throw new ConflictException(`Cannot checkout kit. The following items are not available: ${names}`);
+      const names = unavailableItems.map((i) => i.equipment.name).join(', ');
+      throw new ConflictException(
+        `Cannot checkout kit. The following items are not available: ${names}`,
+      );
     }
 
-    // Proceed to checkout all
-    return this.prisma.$transaction(async (tx) => {
-        const assignments: any[] = []; // Explicitly type as any[] or EquipmentAssignment[]
-        for (const item of kit.items) {
-             const assignment = await tx.equipmentAssignment.create({
-                data: {
-                    equipmentId: item.equipmentId,
-                    shootId,
-                    userId,
-                    dueAt,
-                    checkedOutAt: new Date(),
-                }
-             });
-             
-             await tx.equipment.update({
-                 where: { id: item.equipmentId },
-                 data: { status: EquipmentStatus.IN_USE }
-             });
+    const equipmentIds = kit.items.map((item) => item.equipmentId);
+    const now = new Date();
 
-             assignments.push(assignment);
-        }
-        return assignments;
+    return this.prisma.$transaction(async (tx) => {
+      // Atomic bulk claim preventing TOCTOU double-booking across concurrent kit/item checkouts
+      const claimed = await tx.equipment.updateMany({
+        where: {
+          id: { in: equipmentIds },
+          tenantId,
+          status: EquipmentStatus.AVAILABLE,
+        },
+        data: { status: EquipmentStatus.IN_USE },
+      });
+
+      if (claimed.count !== equipmentIds.length) {
+        throw new ConflictException(
+          'One or more items in this kit were just checked out by another user',
+        );
+      }
+
+      await tx.equipmentAssignment.createMany({
+        data: equipmentIds.map((equipmentId) => ({
+          equipmentId,
+          shootId,
+          userId,
+          dueAt,
+          checkedOutAt: now,
+        })),
+      });
+
+      return tx.equipmentAssignment.findMany({
+        where: {
+          equipmentId: { in: equipmentIds },
+          checkedOutAt: now,
+        },
+      });
     });
   }
 }

@@ -1,32 +1,43 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateChecklistDto } from './dto/create-checklist.dto';
 import { UpdateChecklistDto } from './dto/update-checklist.dto';
 
 @Injectable()
 export class ChecklistsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   private async validateShootOwnership(shootId: string, tenantId: string) {
-    const shoot = await this.prisma.shoot.findUnique({
-      where: { id: shootId },
-      include: { project: true }
+    const shoot = await this.prisma.shoot.findFirst({
+      where: {
+        id: shootId,
+        project: { tenantId },
+      },
+      select: { id: true },
     });
-    
-    if (!shoot) throw new NotFoundException('Shoot not found');
-    if (shoot.project.tenantId !== tenantId) throw new ForbiddenException('Access denied');
-    
+
+    if (!shoot) {
+      throw new NotFoundException('Shoot not found');
+    }
+
     return shoot;
   }
 
   private async validateChecklistOwnership(id: string, tenantId: string) {
-    const checklist = await this.prisma.checklist.findUnique({
-        where: { id },
-        include: { shoot: { include: { project: true } } }
+    const checklist = await this.prisma.checklist.findFirst({
+      where: {
+        id,
+        shoot: {
+          project: { tenantId },
+        },
+      },
+      select: { id: true },
     });
 
-    if (!checklist) throw new NotFoundException('Checklist not found');
-    if (checklist.shoot.project.tenantId !== tenantId) throw new ForbiddenException('Access denied');
+    if (!checklist) {
+      throw new NotFoundException('Checklist not found');
+    }
 
     return checklist;
   }
@@ -38,7 +49,7 @@ export class ChecklistsService {
       data: {
         shootId: createChecklistDto.shootId,
         title: createChecklistDto.title,
-        items: createChecklistDto.items as any, // Cast to JSON
+        items: (createChecklistDto.items ?? []) as unknown as Prisma.InputJsonValue,
       },
     });
   }
@@ -59,7 +70,9 @@ export class ChecklistsService {
       where: { id },
       data: {
         title: updateChecklistDto.title,
-        items: updateChecklistDto.items ? (updateChecklistDto.items as any) : undefined,
+        items: updateChecklistDto.items
+          ? (updateChecklistDto.items as unknown as Prisma.InputJsonValue)
+          : undefined,
       },
     });
   }

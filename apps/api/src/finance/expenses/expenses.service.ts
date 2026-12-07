@@ -1,62 +1,84 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateExpenseDto } from './dto/create-expense.dto';
+import { CreateExpenseDto, UpdateExpenseDto } from './dto/create-expense.dto';
 
 @Injectable()
 export class ExpensesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(tenantId: string, userId: string, dto: CreateExpenseDto) {
-      return this.prisma.expense.create({
-          data: {
-              tenantId,
-              amount: dto.amount,
-              category: dto.category,
-              description: dto.description,
-              date: new Date(dto.date),
-              projectId: dto.projectId,
-              receiptUrl: dto.receiptUrl
-          }
-      });
+  private async assertProjectBelongsToTenant(
+    projectId: string | null | undefined,
+    tenantId: string,
+  ): Promise<void> {
+    if (!projectId) return;
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, tenantId },
+      select: { id: true },
+    });
+    if (!project) {
+      throw new BadRequestException('Project not found in this studio');
+    }
+  }
+
+  async create(tenantId: string, _userId: string, dto: CreateExpenseDto) {
+    await this.assertProjectBelongsToTenant(dto.projectId, tenantId);
+
+    return this.prisma.expense.create({
+      data: {
+        tenantId,
+        amount: dto.amount,
+        category: dto.category,
+        description: dto.description,
+        date: new Date(dto.date),
+        projectId: dto.projectId ?? null,
+        receiptUrl: dto.receiptUrl,
+      },
+    });
   }
 
   async findAll(tenantId: string, projectId?: string) {
-      return this.prisma.expense.findMany({
-          where: {
-              tenantId,
-              projectId: projectId || undefined
-          },
-          include: { project: true },
-          orderBy: { date: 'desc' }
-      });
+    return this.prisma.expense.findMany({
+      where: {
+        tenantId,
+        projectId: projectId || undefined,
+      },
+      include: { project: true },
+      orderBy: { date: 'desc' },
+    });
   }
 
   async findOne(id: string, tenantId: string) {
-      const expense = await this.prisma.expense.findFirst({
-          where: { id, tenantId },
-          include: { project: true }
-      });
-      if (!expense) throw new NotFoundException('Expense not found');
-      return expense;
+    const expense = await this.prisma.expense.findFirst({
+      where: { id, tenantId },
+      include: { project: true },
+    });
+    if (!expense) {
+      throw new NotFoundException('Expense not found');
+    }
+    return expense;
   }
 
-  async update(id: string, tenantId: string, dto: any) {
-      await this.findOne(id, tenantId);
-      return this.prisma.expense.update({
-          where: { id },
-          data: {
-              amount: dto.amount,
-              category: dto.category,
-              description: dto.description,
-              date: dto.date ? new Date(dto.date) : undefined,
-              projectId: dto.projectId,
-              receiptUrl: dto.receiptUrl
-          }
-      });
+  async update(id: string, tenantId: string, dto: UpdateExpenseDto) {
+    await this.findOne(id, tenantId);
+    if (dto.projectId) {
+      await this.assertProjectBelongsToTenant(dto.projectId, tenantId);
+    }
+
+    return this.prisma.expense.update({
+      where: { id },
+      data: {
+        ...(dto.amount !== undefined ? { amount: dto.amount } : {}),
+        ...(dto.category !== undefined ? { category: dto.category } : {}),
+        ...(dto.description !== undefined ? { description: dto.description } : {}),
+        ...(dto.date !== undefined ? { date: new Date(dto.date) } : {}),
+        ...(dto.projectId !== undefined ? { projectId: dto.projectId } : {}),
+        ...(dto.receiptUrl !== undefined ? { receiptUrl: dto.receiptUrl } : {}),
+      },
+    });
   }
 
   async remove(id: string, tenantId: string) {
-      await this.findOne(id, tenantId);
-      return this.prisma.expense.delete({ where: { id } });
+    await this.findOne(id, tenantId);
+    return this.prisma.expense.delete({ where: { id } });
   }
 }

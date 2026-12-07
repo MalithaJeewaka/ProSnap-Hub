@@ -4,29 +4,62 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-
+import { EquipmentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { EquipmentStatus } from '@prisma/client';
-
-import { CreateEquipmentDto } from './dto/create-equipment.dto';
+import { SAFE_USER_SELECT } from '../users/users.service';
+import { CreateEquipmentDto, ReportMaintenanceDto } from './dto/create-equipment.dto';
 import { UpdateEquipmentDto } from './dto/update-equipment.dto';
 
 @Injectable()
 export class EquipmentService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(createDto: CreateEquipmentDto, tenantId: string) {
-    // Validate category ownership
+  private async assertCategoryOwnership(categoryId: string, tenantId: string): Promise<void> {
     const category = await this.prisma.equipmentCategory.findFirst({
-      where: { id: createDto.categoryId, tenantId },
+      where: { id: categoryId, tenantId },
+      select: { id: true },
     });
     if (!category) {
-      throw new BadRequestException('Invalid Category ID');
+      throw new BadRequestException('Invalid equipment category for this studio');
     }
+  }
+
+  private async assertCheckoutTargetsOwnership(
+    tenantId: string,
+    shootId?: string,
+    userId?: string,
+  ): Promise<void> {
+    if (!shootId && !userId) {
+      throw new BadRequestException('Must assign checkout to either a Shoot or a Staff member');
+    }
+    if (shootId) {
+      const shoot = await this.prisma.shoot.findFirst({
+        where: { id: shootId, project: { tenantId } },
+        select: { id: true },
+      });
+      if (!shoot) {
+        throw new BadRequestException('Target shoot not found in this studio');
+      }
+    }
+    if (userId) {
+      const user = await this.prisma.user.findFirst({
+        where: { id: userId, tenantId },
+        select: { id: true },
+      });
+      if (!user) {
+        throw new BadRequestException('Target user not found in this studio');
+      }
+    }
+  }
+
+  async create(createDto: CreateEquipmentDto, tenantId: string) {
+    await this.assertCategoryOwnership(createDto.categoryId, tenantId);
+    const { purchaseDate, ...rest } = createDto;
 
     return this.prisma.equipment.create({
       data: {
-        ...createDto,
+        ...rest,
+        purchaseDate: purchaseDate ? new Date(purchaseDate) : undefined,
         tenantId,
         status: createDto.status || EquipmentStatus.AVAILABLE,
       },
@@ -39,8 +72,11 @@ export class EquipmentService {
       include: {
         category: true,
         assignments: {
-          where: { checkedInAt: null }, // Only active assignment
-          include: { shoot: true, user: true },
+          where: { checkedInAt: null, deletedAt: null },
+          include: {
+            shoot: true,
+            user: { select: SAFE_USER_SELECT },
+          },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -53,15 +89,19 @@ export class EquipmentService {
       include: {
         category: true,
         assignments: {
+          where: { deletedAt: null },
           orderBy: { checkedOutAt: 'desc' },
-          take: 5, // Last 5 assignments
-          include: { shoot: true, user: true },
+          take: 5,
+          include: {
+            shoot: true,
+            user: { select: SAFE_USER_SELECT },
+          },
         },
       },
     });
 
     if (!equipment) {
-      throw new NotFoundException(`Equipment not found`);
+      throw new NotFoundException('Equipment not found');
     }
 
     return equipment;
@@ -69,9 +109,20 @@ export class EquipmentService {
 
   async update(id: string, updateDto: UpdateEquipmentDto, tenantId: string) {
     await this.findOne(id, tenantId);
+    if (updateDto.categoryId) {
+      await this.assertCategoryOwnership(updateDto.categoryId, tenantId);
+    }
+
+    const { purchaseDate, ...rest } = updateDto;
+
     return this.prisma.equipment.update({
       where: { id },
-      data: updateDto,
+      data: {
+        ...rest,
+        ...(purchaseDate !== undefined
+          ? { purchaseDate: purchaseDate ? new Date(purchaseDate) : null }
+          : {}),
+      },
     });
   }
 
@@ -82,20 +133,35 @@ export class EquipmentService {
     });
   }
 
-  // Action: Check Out
-  async checkOut(id: string, tenantId: string, shootId?: string, userId?: string, dueAt?: Date) {
-    const equipment = await this.findOne(id, tenantId);
+  async checkOut(
+    id: string,
+    tenantId: string,
+    shootId?: string,
+    userId?: string,
+    dueAt?: Date,
+  ) {
+    await this.findOne(id, tenantId);
+    await this.assertCheckoutTargetsOwnership(tenantId, shootId, userId);
 
-    if (equipment.status !== EquipmentStatus.AVAILABLE) {
-      throw new ConflictException(`Equipment is currently ${equipment.status}`);
-    }
-
-    if (!shootId && !userId) {
-      throw new BadRequestException('Must assign to either a Shoot or a User');
+    if (dueAt && Number.isNaN(dueAt.getTime())) {
+      throw new BadRequestException('Invalid checkout due date');
     }
 
     return this.prisma.$transaction(async (tx) => {
-      // 1. Create Assignment
+      // Atomic compare-and-set to eliminate TOCTOU double-booking races
+      const claimed = await tx.equipment.updateMany({
+        where: {
+          id,
+          tenantId,
+          status: EquipmentStatus.AVAILABLE,
+        },
+        data: { status: EquipmentStatus.IN_USE },
+      });
+
+      if (claimed.count === 0) {
+        throw new ConflictException('Equipment is not currently available for checkout');
+      }
+
       await tx.equipmentAssignment.create({
         data: {
           equipmentId: id,
@@ -106,192 +172,179 @@ export class EquipmentService {
         },
       });
 
-      // 2. Update Status
-      return tx.equipment.update({
-        where: { id },
-        data: { status: EquipmentStatus.IN_USE },
-      });
+      return tx.equipment.findUniqueOrThrow({ where: { id } });
     });
   }
 
-  // Action: Check In
-  async checkIn(id: string, tenantId: string, status: EquipmentStatus = EquipmentStatus.AVAILABLE) {
-    const equipment = await this.findOne(id, tenantId);
-
-    // Find active assignment
-    const activeAssignment = await this.prisma.equipmentAssignment.findFirst({
-      where: { equipmentId: id, checkedInAt: null },
-    });
+  async checkIn(
+    id: string,
+    tenantId: string,
+    status: EquipmentStatus = EquipmentStatus.AVAILABLE,
+  ) {
+    await this.findOne(id, tenantId);
 
     return this.prisma.$transaction(async (tx) => {
-      // 1. Close Assignment
-      if (activeAssignment) {
-        await tx.equipmentAssignment.update({
-          where: { id: activeAssignment.id },
-          data: { checkedInAt: new Date() },
-        });
-      }
+      // Close all open assignments for this item in case of historical duplicates
+      await tx.equipmentAssignment.updateMany({
+        where: { equipmentId: id, checkedInAt: null },
+        data: { checkedInAt: new Date() },
+      });
 
-      // 2. Update Status
       return tx.equipment.update({
         where: { id },
         data: { status },
       });
     });
   }
-  // Calendar Events
-  async getCalendarEvents(startStr?: string, endStr?: string) {
-    // If dates provided, filter. Otherwise return recent.
-    const whereClause: any = {};
-    
+
+  async getCalendarEvents(tenantId: string, startStr?: string, endStr?: string) {
+    const whereClause: Prisma.EquipmentAssignmentWhereInput = {
+      deletedAt: null,
+      equipment: {
+        tenantId,
+        deletedAt: null,
+      },
+    };
+
     if (startStr && endStr) {
-        const start = new Date(startStr);
-        const end = new Date(endStr);
-        
-        whereClause.OR = [
-            // Started within range
-            { checkedOutAt: { gte: start, lte: end } },
-            // Ended within range (if checked in)
-            { checkedInAt: { gte: start, lte: end } },
-            // Spans the range (Started before, Ended after or still active)
-            {
-                checkedOutAt: { lt: start },
-                OR: [
-                    { checkedInAt: { gt: end } },
-                    { checkedInAt: null } // Still out
-                ]
-            }
-        ];
+      const start = new Date(startStr);
+      const end = new Date(endStr);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        throw new BadRequestException('Invalid calendar date range');
+      }
+
+      whereClause.OR = [
+        { checkedOutAt: { gte: start, lte: end } },
+        { checkedInAt: { gte: start, lte: end } },
+        {
+          checkedOutAt: { lt: start },
+          OR: [{ checkedInAt: { gt: end } }, { checkedInAt: null }],
+        },
+      ];
     }
 
-    const assignments = await this.prisma.equipmentAssignment.findMany({
+    return this.prisma.equipmentAssignment.findMany({
       where: whereClause,
       include: {
         equipment: true,
         shoot: true,
-        user: true,
+        user: { select: SAFE_USER_SELECT },
       },
       orderBy: { checkedOutAt: 'desc' },
-      take: 500, // Limit to prevent massive payloads
+      take: 500,
+    });
+  }
+
+  async reportIssue(
+    equipmentId: string,
+    tenantId: string,
+    userId: string,
+    data: ReportMaintenanceDto,
+  ) {
+    await this.findOne(equipmentId, tenantId);
+
+    return this.prisma.$transaction(async (tx) => {
+      const log = await tx.maintenanceLog.create({
+        data: {
+          equipmentId,
+          reportedByUserId: userId,
+          type: data.type,
+          description: data.description,
+          cost: data.cost,
+          status: 'OPEN',
+        },
+      });
+
+      await tx.equipment.update({
+        where: { id: equipmentId },
+        data: { status: EquipmentStatus.MAINTENANCE },
+      });
+
+      return log;
+    });
+  }
+
+  async getMaintenanceHistory(equipmentId: string, tenantId: string) {
+    await this.findOne(equipmentId, tenantId);
+
+    return this.prisma.maintenanceLog.findMany({
+      where: { equipmentId },
+      include: { reportedByUser: { select: SAFE_USER_SELECT } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async resolveIssue(logId: string, tenantId: string) {
+    const log = await this.prisma.maintenanceLog.findFirst({
+      where: {
+        id: logId,
+        equipment: { tenantId },
+      },
+    });
+    if (!log) {
+      throw new NotFoundException('Maintenance Log not found');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updatedLog = await tx.maintenanceLog.update({
+        where: { id: logId },
+        data: {
+          status: 'RESOLVED',
+          resolvedAt: new Date(),
+        },
+      });
+
+      await tx.equipment.update({
+        where: { id: log.equipmentId },
+        data: { status: EquipmentStatus.AVAILABLE },
+      });
+
+      return updatedLog;
+    });
+  }
+
+  async getUsageStats(id: string, tenantId: string) {
+    const equipment = await this.prisma.equipment.findFirst({
+      where: { id, tenantId },
+      include: {
+        assignments: { where: { checkedInAt: { not: null }, deletedAt: null } },
+        maintenanceLogs: true,
+      },
     });
 
-    // Transform for Frontend (or return raw)
-    // Let's return raw, frontend maps it to BigCalendar events
-    return assignments;
-  }
+    if (!equipment) {
+      throw new NotFoundException('Equipment not found');
+    }
 
-  // --- Maintenance ---
-  async reportIssue(
-      equipmentId: string, 
-      userId: string, 
-      data: { type: string; description?: string; cost?: number }
-  ) {
-      return this.prisma.$transaction(async (tx) => {
-          // 1. Create Log
-          const log = await tx.maintenanceLog.create({
-              data: {
-                  equipmentId,
-                  reportedByUserId: userId,
-                  type: data.type, // DAMAGE, REPAIR, etc
-                  description: data.description,
-                  cost: data.cost,
-                  status: 'OPEN'
-              }
-          });
+    const now = new Date();
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(now.getDate() - 30);
 
-          // 2. Set Status to MAINTENANCE (if it's a damage report)
-          // If cost > 0 or type is DAMAGE, we likely assume it's out of commission
-          // We can force status to MAINTENANCE to block booking
-          await tx.equipment.update({
-              where: { id: equipmentId },
-              data: { status: EquipmentStatus.MAINTENANCE }
-          });
+    const daysOut = equipment.assignments.reduce((acc, assignment) => {
+      const out = new Date(assignment.checkedOutAt);
+      const inDate = new Date(assignment.checkedInAt!);
 
-          return log;
-      });
-  }
+      if (inDate < thirtyDaysAgo) return acc;
 
-  async getMaintenanceHistory(equipmentId: string) {
-      return this.prisma.maintenanceLog.findMany({
-          where: { equipmentId },
-          include: { reportedByUser: true },
-          orderBy: { createdAt: 'desc' }
-      });
-  }
+      const start = out < thirtyDaysAgo ? thirtyDaysAgo : out;
+      const diffTime = Math.abs(inDate.getTime() - start.getTime());
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      return acc + diffDays;
+    }, 0);
 
-  async resolveIssue(logId: string) {
-      const log = await this.prisma.maintenanceLog.findUnique({ where: { id: logId } });
-      if (!log) throw new NotFoundException('Maintenance Log not found');
+    const clampedDaysOut = Math.min(30, daysOut);
+    const utilizationRate = Math.min(100, Math.round((clampedDaysOut / 30) * 100));
 
-      return this.prisma.$transaction(async (tx) => {
-          // 1. Close Log
-          const updatedLog = await tx.maintenanceLog.update({
-              where: { id: logId },
-              data: {
-                  status: 'RESOLVED',
-                  resolvedAt: new Date(),
-              }
-          });
+    const totalMaintenanceCost = equipment.maintenanceLogs.reduce((acc, log) => {
+      return acc + (log.cost ? Number(log.cost) : 0);
+    }, 0);
 
-          // 2. Set Equipment back to AVAILABLE
-          // We assume resolving the issue makes it ready for use.
-          await tx.equipment.update({
-              where: { id: log.equipmentId },
-              data: { status: EquipmentStatus.AVAILABLE }
-          });
-
-          return updatedLog;
-      });
-  }
-
-  // --- Analytics ---
-  async getUsageStats(id: string) {
-      // 1. Get raw data
-      const equipment = await this.prisma.equipment.findUnique({
-          where: { id },
-          include: {
-              assignments: { where: { checkedInAt: { not: null } } }, // Only completed ones for historical utilization
-              maintenanceLogs: true
-          }
-      });
-
-      if (!equipment) throw new NotFoundException('Equipment not found');
-
-      // 2. Calculate Utilization
-      // Simple metric: How many days was it out in the last 30 days?
-      const now = new Date();
-      const thirtyDaysAgo = new Date();
-      thirtyDaysAgo.setDate(now.getDate() - 30);
-
-      const daysOut = equipment.assignments.reduce((acc, assignment) => {
-          const out = new Date(assignment.checkedOutAt);
-          const inDate = new Date(assignment.checkedInAt!);
-          
-          // Overlap with last 30 days
-          if (inDate < thirtyDaysAgo) return acc; // Too old
-          
-          const start = out < thirtyDaysAgo ? thirtyDaysAgo : out;
-          const end = inDate;
-          
-          const diffTime = Math.abs(end.getTime() - start.getTime());
-          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-          return acc + diffDays;
-      }, 0);
-
-      const utilizationRate = Math.min(100, Math.round((daysOut / 30) * 100)); // Cap at 100%
-
-      // 3. Maintenance Costs
-      const totalMaintenanceCost = equipment.maintenanceLogs.reduce((acc, log) => {
-          return acc + (log.cost ? Number(log.cost) : 0);
-      }, 0);
-
-      return {
-          totalAssignments: equipment.assignments.length,
-          utilizationRate30d: utilizationRate,
-          totalMaintenanceCost,
-          reliabilityScore: 100 - (equipment.maintenanceLogs.length * 10), // Arbitrary score: start at 100, deduct 10 per repair
-          daysOutLast30: daysOut
-      };
-
+    return {
+      totalAssignments: equipment.assignments.length,
+      utilizationRate30d: utilizationRate,
+      totalMaintenanceCost,
+      reliabilityScore: Math.max(0, 100 - equipment.maintenanceLogs.length * 10),
+      daysOutLast30: clampedDaysOut,
+    };
   }
 }

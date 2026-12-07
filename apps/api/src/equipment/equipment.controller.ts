@@ -1,72 +1,81 @@
 import {
-  Controller,
-  Get,
-  Post,
   Body,
-  Patch,
-  Param,
+  Controller,
   Delete,
-  UseGuards,
-  Request,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
   Query,
+  Request,
 } from '@nestjs/common';
-import { EquipmentService } from './equipment.service';
-import { CreateEquipmentDto } from './dto/create-equipment.dto';
+import { Permission } from '@lumi/shared';
+import { RequirePermissions } from '../auth/guards/permissions.guard';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
+import {
+  CheckInEquipmentDto,
+  CheckoutEquipmentDto,
+  CreateEquipmentDto,
+  ReportMaintenanceDto,
+} from './dto/create-equipment.dto';
 import { UpdateEquipmentDto } from './dto/update-equipment.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
-import { Role } from '@prisma/client';
+import { EquipmentService } from './equipment.service';
 
 @Controller('equipment')
-@UseGuards(JwtAuthGuard, RolesGuard)
 export class EquipmentController {
   constructor(private readonly equipmentService: EquipmentService) {}
 
   @Get('calendar')
-  getCalendar(@Query('start') start: string, @Query('end') end: string) {
-    return this.equipmentService.getCalendarEvents(start, end);
+  @RequirePermissions(Permission.EQUIPMENT_VIEW)
+  getCalendar(
+    @Request() req: AuthenticatedRequest,
+    @Query('start') start?: string,
+    @Query('end') end?: string,
+  ) {
+    return this.equipmentService.getCalendarEvents(req.user.tenantId, start, end);
   }
 
   @Post()
-  @Roles(Role.ADMIN, Role.OWNER, Role.SUPER_ADMIN)
-  create(@Body() createDto: CreateEquipmentDto, @Request() req) {
+  @RequirePermissions(Permission.EQUIPMENT_MANAGE)
+  create(@Body() createDto: CreateEquipmentDto, @Request() req: AuthenticatedRequest) {
     return this.equipmentService.create(createDto, req.user.tenantId);
   }
 
   @Get()
-  findAll(@Request() req) {
+  @RequirePermissions(Permission.EQUIPMENT_VIEW)
+  findAll(@Request() req: AuthenticatedRequest) {
     return this.equipmentService.findAll(req.user.tenantId);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string, @Request() req) {
+  @RequirePermissions(Permission.EQUIPMENT_VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.equipmentService.findOne(id, req.user.tenantId);
   }
 
   @Patch(':id')
-  @Roles(Role.ADMIN, Role.OWNER, Role.SUPER_ADMIN)
+  @RequirePermissions(Permission.EQUIPMENT_MANAGE)
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDto: UpdateEquipmentDto,
-    @Request() req,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.equipmentService.update(id, updateDto, req.user.tenantId);
   }
 
   @Delete(':id')
-  @Roles(Role.ADMIN, Role.OWNER, Role.SUPER_ADMIN)
-  remove(@Param('id') id: string, @Request() req) {
+  @RequirePermissions(Permission.EQUIPMENT_MANAGE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.equipmentService.remove(id, req.user.tenantId);
   }
 
-  // Actions
   @Post(':id/checkout')
-  @Roles(Role.ADMIN, Role.OWNER, Role.SUPER_ADMIN)
+  @RequirePermissions(Permission.EQUIPMENT_CHECKOUT)
   checkOut(
-    @Param('id') id: string,
-    @Body() body: { shootId?: string; userId?: string; dueAt?: string },
-    @Request() req,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CheckoutEquipmentDto,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.equipmentService.checkOut(
       id,
@@ -78,40 +87,46 @@ export class EquipmentController {
   }
 
   @Post(':id/checkin')
-  @Roles(Role.ADMIN, Role.OWNER, Role.SUPER_ADMIN)
+  @RequirePermissions(Permission.EQUIPMENT_CHECKOUT)
   checkIn(
-    @Param('id') id: string,
-    @Body() body: { status?: any }, // Simplify type
-    @Request() req,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CheckInEquipmentDto,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.equipmentService.checkIn(id, req.user.tenantId, body.status);
   }
 
-  // Maintenance
   @Post(':id/maintenance')
+  @RequirePermissions(Permission.EQUIPMENT_CHECKOUT)
   reportIssue(
-    @Param('id') id: string,
-    @Body() body: { type: string; description?: string; cost?: number },
-    @Request() req,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ReportMaintenanceDto,
+    @Request() req: AuthenticatedRequest,
   ) {
-    // Note: Any logged in user (MEMBER) can report an issue
-    return this.equipmentService.reportIssue(id, req.user.id, body);
+    return this.equipmentService.reportIssue(id, req.user.tenantId, req.user.id, body);
   }
 
   @Get(':id/maintenance')
-  getMaintenanceHistory(@Param('id') id: string) {
-    return this.equipmentService.getMaintenanceHistory(id);
+  @RequirePermissions(Permission.EQUIPMENT_VIEW)
+  getMaintenanceHistory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.equipmentService.getMaintenanceHistory(id, req.user.tenantId);
   }
 
   @Patch('maintenance/:logId/resolve')
-  @Roles(Role.ADMIN, Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)
-  resolveIssue(@Param('logId') logId: string) {
-    return this.equipmentService.resolveIssue(logId);
+  @RequirePermissions(Permission.EQUIPMENT_MANAGE)
+  resolveIssue(
+    @Param('logId', ParseUUIDPipe) logId: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.equipmentService.resolveIssue(logId, req.user.tenantId);
   }
 
-  // Analytics
   @Get(':id/stats')
-  getUsageStats(@Param('id') id: string) {
-    return this.equipmentService.getUsageStats(id);
+  @RequirePermissions(Permission.EQUIPMENT_VIEW)
+  getUsageStats(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.equipmentService.getUsageStats(id, req.user.tenantId);
   }
 }
