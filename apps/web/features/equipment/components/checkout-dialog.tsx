@@ -31,7 +31,7 @@ import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 import { useState } from 'react';
-import { format } from 'date-fns';
+import { format, startOfToday } from 'date-fns';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { CalendarIcon } from 'lucide-react';
@@ -42,9 +42,6 @@ const checkoutSchema = z.object({
   shootId: z.string().optional(),
   userId: z.string().optional(),
   dueAt: z.date().optional(),
-}).refine(data => data.shootId || data.userId, {
-  message: "Must assign to either a Shoot or a Staff Member",
-  path: ["shootId"]
 });
 
 type CheckoutFormValues = z.infer<typeof checkoutSchema>;
@@ -118,6 +115,14 @@ export function CheckoutDialog({ open, onOpenChange, equipment, kit }: CheckoutD
   });
 
   const onSubmit = (values: CheckoutFormValues) => {
+    if (activeTab === 'shoot' && !values.shootId) {
+      form.setError('shootId', { message: 'Select a shoot' });
+      return;
+    }
+    if (activeTab === 'staff' && !values.userId) {
+      form.setError('userId', { message: 'Select a staff member' });
+      return;
+    }
     mutation.mutate(values);
   };
 
@@ -136,7 +141,21 @@ export function CheckoutDialog({ open, onOpenChange, equipment, kit }: CheckoutD
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="w-full">
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => {
+            const nextTab = v as 'shoot' | 'staff';
+            setActiveTab(nextTab);
+            if (nextTab === 'shoot') {
+              form.setValue('userId', undefined);
+              form.clearErrors('userId');
+            } else {
+              form.setValue('shootId', undefined);
+              form.clearErrors('shootId');
+            }
+          }}
+          className="w-full"
+        >
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="shoot">Assign to Shoot</TabsTrigger>
             <TabsTrigger value="staff">Assign to Staff</TabsTrigger>
@@ -230,7 +249,7 @@ export function CheckoutDialog({ open, onOpenChange, equipment, kit }: CheckoutD
                           selected={field.value}
                           onSelect={field.onChange}
                           disabled={(date) =>
-                            date < new Date()
+                            date < startOfToday()
                           }
                           initialFocus
                         />

@@ -1,151 +1,153 @@
 "use client"
 
-import { useAuthStore } from "@/store/use-auth-store"
-import { useRouter } from "next/navigation"
-import { useEffect } from "react"
-import { Button } from "@/components/ui/button"
+import { useState } from "react"
 import Link from "next/link"
-import { LayoutDashboard, Users, UserCircle, LogOut, Settings, Building2, ShieldCheck, Briefcase, Calendar as CalendarIcon, Camera, CheckSquare, CreditCard } from "lucide-react"
+import { usePathname, useRouter } from "next/navigation"
+import { useEffect } from "react"
+import {
+  Briefcase,
+  Building2,
+  Calendar as CalendarIcon,
+  Camera,
+  CheckSquare,
+  CreditCard,
+  LayoutDashboard,
+  Loader2,
+  LogOut,
+  Menu,
+  Receipt,
+  ShieldCheck,
+  UserCircle,
+  Users,
+} from "lucide-react"
+import { Permission, hasPermissions } from "@lumi/shared"
+
+import { useAuthStore } from "@/store/use-auth-store"
+import { Button } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { NotificationsDropdown } from "@/components/shared/notifications-dropdown"
 import { CommandPalette } from "@/components/command-palette"
+import { cn } from "@/lib/utils"
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+interface NavItem {
+  href: string
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  permission?: Permission
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard/projects", label: "Projects", icon: Briefcase, permission: Permission.PROJECTS_VIEW },
+  { href: "/dashboard/calendar", label: "Calendar", icon: CalendarIcon, permission: Permission.SHOOTS_VIEW },
+  { href: "/dashboard/equipment", label: "Equipment", icon: Camera, permission: Permission.EQUIPMENT_VIEW },
+  { href: "/dashboard/tasks", label: "Tasks", icon: CheckSquare, permission: Permission.TASKS_VIEW },
+  { href: "/dashboard/invoices", label: "Invoices", icon: CreditCard, permission: Permission.FINANCE_VIEW },
+  { href: "/dashboard/expenses", label: "Expenses", icon: Receipt, permission: Permission.FINANCE_VIEW },
+  { href: "/dashboard/clients", label: "Clients", icon: Users, permission: Permission.CLIENTS_VIEW },
+  { href: "/dashboard/users", label: "Staff", icon: Users, permission: Permission.USERS_MANAGE },
+  { href: "/dashboard/security", label: "Security", icon: ShieldCheck, permission: Permission.SETTINGS_MANAGE },
+  { href: "/dashboard/tenants", label: "Studios", icon: Building2, permission: Permission.TENANTS_MANAGE },
+]
+
+function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname()
+  const { user } = useAuthStore()
+
+  const items = NAV_ITEMS.filter(
+    (item) => !item.permission || hasPermissions(user?.roles, [item.permission]),
+  )
+
+  return (
+    <nav className="space-y-1 px-4" aria-label="Main navigation">
+      {items.map((item) => {
+        const active =
+          item.href === "/dashboard" ? pathname === item.href : pathname.startsWith(item.href)
+        return (
+          <Link key={item.href} href={item.href} onClick={onNavigate}>
+            <Button
+              variant={active ? "secondary" : "ghost"}
+              className={cn("w-full justify-start", active && "font-semibold")}
+              aria-current={active ? "page" : undefined}
+            >
+              <item.icon className="mr-2 h-4 w-4" />
+              {item.label}
+            </Button>
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, logout, _hasHydrated } = useAuthStore()
   const router = useRouter()
+  const [mobileOpen, setMobileOpen] = useState(false)
 
   useEffect(() => {
-    // Wait for hydration to finish before checking user
     if (_hasHydrated && !user) {
-      router.push("/auth/login")
+      router.replace("/auth/login")
     }
   }, [user, _hasHydrated, router])
 
-  if (!_hasHydrated) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>
+  if (!_hasHydrated || !user) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    )
   }
 
-  if (!user) {
-    return null
+  const handleLogout = async () => {
+    await logout()
+    router.replace("/auth/login")
   }
 
   return (
     <div className="min-h-screen bg-background flex">
-      {/* Sidebar */}
-      <aside className="w-64 border-r bg-muted/20 hidden md:block">
+      <aside className="w-64 border-r bg-muted/20 hidden md:block shrink-0">
         <div className="p-6">
           <h1 className="text-xl font-bold tracking-tight">Lumi Studio</h1>
         </div>
-        <nav className="space-y-1 px-4">
-           {/* Navigation will eventually be dynamic based on Role */}
-           <Link href="/dashboard">
-             <Button variant="ghost" className="w-full justify-start">
-               <LayoutDashboard className="mr-2 h-4 w-4" />
-               Overview
-             </Button>
-           </Link>
-           <Link href="/dashboard/projects">
-             <Button variant="ghost" className="w-full justify-start">
-               <Briefcase className="mr-2 h-4 w-4" />
-               Projects
-             </Button>
-           </Link>
-           <Link href="/dashboard/calendar">
-             <Button variant="ghost" className="w-full justify-start">
-               <CalendarIcon className="mr-2 h-4 w-4" />
-               Calendar
-             </Button>
-           </Link>
-           <Link href="/dashboard/equipment">
-             <Button variant="ghost" className="w-full justify-start">
-               <Camera className="mr-2 h-4 w-4" />
-               Equipment
-             </Button>
-           </Link>
-           <Link href="/dashboard/tasks">
-             <Button variant="ghost" className="w-full justify-start">
-               <CheckSquare className="mr-2 h-4 w-4" />
-               Tasks
-             </Button>
-           </Link>
-           <Link href="/dashboard/invoices">
-             <Button variant="ghost" className="w-full justify-start">
-               <CreditCard className="mr-2 h-4 w-4" />
-               Invoices
-             </Button>
-           </Link>
-           <Link href="/dashboard/expenses">
-             <Button variant="ghost" className="w-full justify-start">
-               <Briefcase className="mr-2 h-4 w-4" />
-               Expenses
-             </Button>
-           </Link>
-
-           {/* Admin Only Links (Clients, Staff, Security) */}
-           {(user.roles.includes('OWNER') || user.roles.includes('ADMIN') || user.roles.includes('SUPER_ADMIN')) && (
-             <>
-               <Link href="/dashboard/clients">
-                 <Button variant="ghost" className="w-full justify-start">
-                   <Users className="mr-2 h-4 w-4" />
-                   Clients
-                 </Button>
-               </Link>
-
-               <Link href="/dashboard/users">
-                 <Button variant="ghost" className="w-full justify-start">
-                   <Users className="mr-2 h-4 w-4" />
-                   Staff
-                 </Button>
-               </Link>
-
-               <Link href="/dashboard/security">
-                  <Button variant="ghost" className="w-full justify-start">
-                      <ShieldCheck className="mr-2 h-4 w-4" />
-                      Security
-                  </Button>
-               </Link>
-             </>
-           )}
-
-           {/* Studios Link - Visible to Super Admin */}
-           {user.roles.includes('SUPER_ADMIN') && (
-              <Link href="/dashboard/tenants">
-                <Button variant="ghost" className="w-full justify-start">
-                  <Building2 className="mr-2 h-4 w-4" />
-                  Studios
-                </Button>
-              </Link>
-           )}
-        </nav>
+        <SidebarNav />
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col">
-        {/* Header */}
-        <header className="h-16 border-b flex items-center justify-between px-8">
-           <div>
-             {/* Breadcrumbs or Title */}
-           </div>
-           <div className="flex items-center gap-4">
-             <NotificationsDropdown />
-             <div className="flex items-center gap-2">
-                <UserCircle className="h-5 w-5 text-muted-foreground" />
-                <span className="text-sm font-medium">{user.email}</span>
-             </div>
-             <Button variant="outline" size="sm" onClick={() => { logout(); router.push('/'); }}>
-               <LogOut className="mr-2 h-4 w-4" />
-               Logout
-             </Button>
-           </div>
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <SheetContent side="left" className="w-64 p-0 md:hidden">
+          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          <div className="p-6">
+            <h1 className="text-xl font-bold tracking-tight">Lumi Studio</h1>
+          </div>
+          <SidebarNav onNavigate={() => setMobileOpen(false)} />
+        </SheetContent>
+      </Sheet>
+
+      <main className="flex-1 flex flex-col min-w-0">
+        <header className="h-16 border-b flex items-center justify-between px-4 md:px-8">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            aria-label="Open navigation menu"
+            onClick={() => setMobileOpen(true)}
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
+          <div className="flex items-center gap-2 md:gap-4 ml-auto">
+            <NotificationsDropdown />
+            <div className="hidden sm:flex items-center gap-2">
+              <UserCircle className="h-5 w-5 text-muted-foreground" />
+              <span className="text-sm font-medium">{user.email}</span>
+            </div>
+            <Button variant="outline" size="sm" onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Logout
+            </Button>
+          </div>
         </header>
-        
-        {/* Page Content */}
-        <div className="flex-1 p-8">
-          {children}
-        </div>
+
+        <div className="flex-1 p-4 md:p-8">{children}</div>
       </main>
       <CommandPalette />
     </div>

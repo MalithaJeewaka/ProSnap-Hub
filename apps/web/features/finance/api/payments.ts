@@ -1,73 +1,82 @@
-
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import api from '@/lib/api';
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import api from "@/lib/api";
+import type { CreatePaymentInput } from "@lumi/shared";
 
 export interface Payment {
   id: string;
-  amount: number;
+  invoiceId?: string;
+  amount: number | string;
   method: string;
-  reference?: string;
+  reference?: string | null;
   date: string;
   recordedBy?: string;
 }
 
+function invalidatePaymentAndFinanceQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+  invoiceId?: string,
+) {
+  queryClient.invalidateQueries({ queryKey: ["invoices"] });
+  if (invoiceId) {
+    queryClient.invalidateQueries({ queryKey: ["invoice", invoiceId] });
+    queryClient.invalidateQueries({ queryKey: ["payments", invoiceId] });
+  }
+  queryClient.invalidateQueries({ queryKey: ["finance-stats"] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard-invoices-overdue"] });
+}
+
 export const usePayments = (invoiceId: string) => {
   return useQuery({
-    queryKey: ['payments', invoiceId],
+    queryKey: ["payments", invoiceId],
     queryFn: async () => {
-      const { data } = await api.get(`/payments/invoice/${invoiceId}`);
-      return data as Payment[];
+      const { data } = await api.get<Payment[]>(`/payments/invoice/${invoiceId}`);
+      return data;
     },
-    enabled: !!invoiceId
+    enabled: Boolean(invoiceId),
   });
 };
 
 export const useCreatePayment = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: any) => {
-      const { data } = await api.post('/payments', payload);
+    mutationFn: async (payload: CreatePaymentInput) => {
+      const { data } = await api.post("/payments", payload);
       return data;
     },
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['invoice', variables.invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['payments', variables.invoiceId] });
+    onSuccess: (_res, variables) => {
+      invalidatePaymentAndFinanceQueries(queryClient, variables.invoiceId);
     },
   });
 };
 
 export const useUpdatePayment = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-      mutationFn: async ({ id, data }: { id: string; data: any }) => {
-        const { data: res } = await api.post(`/payments/${id}`, data);
-        return res;
-      },
-      onSuccess: (_, variables) => {
-        // We need invoiceId to invalidate correct queries. pass it in data or variables?
-        // variables.data.invoiceId should be present
-        const invoiceId = variables.data.invoiceId;
-        queryClient.invalidateQueries({ queryKey: ['invoices'] });
-        if (invoiceId) {
-            queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-            queryClient.invalidateQueries({ queryKey: ['payments', invoiceId] });
-        }
-      },
-    });
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      data,
+    }: {
+      id: string;
+      data: Partial<CreatePaymentInput> & { invoiceId?: string };
+    }) => {
+      const { data: res } = await api.patch(`/payments/${id}`, data);
+      return res;
+    },
+    onSuccess: (_res, variables) => {
+      invalidatePaymentAndFinanceQueries(queryClient, variables.data.invoiceId);
+    },
+  });
 };
 
 export const useDeletePayment = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-      mutationFn: async ({ id, invoiceId }: { id: string, invoiceId: string }) => {
-        const { data } = await api.post(`/payments/${id}/remove`);
-        return data;
-      },
-      onSuccess: (_, variables) => {
-        queryClient.invalidateQueries({ queryKey: ['invoices'] });
-        queryClient.invalidateQueries({ queryKey: ['invoice', variables.invoiceId] });
-        queryClient.invalidateQueries({ queryKey: ['payments', variables.invoiceId] });
-      },
-    });
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id }: { id: string; invoiceId: string }) => {
+      const { data } = await api.delete(`/payments/${id}`);
+      return data;
+    },
+    onSuccess: (_res, variables) => {
+      invalidatePaymentAndFinanceQueries(queryClient, variables.invoiceId);
+    },
+  });
 };

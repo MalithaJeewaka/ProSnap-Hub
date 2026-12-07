@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import {
@@ -40,6 +41,16 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 import { EquipmentStatusBadge, EquipmentStatus } from './equipment-status-badge';
 import { EquipmentForm } from './equipment-form';
@@ -48,10 +59,10 @@ import { CategoryManagerDialog } from './category-manager-dialog';
 import { EquipmentGridCard } from './equipment-grid-card';
 import { EquipmentDetailSheet } from './equipment-detail-sheet';
 import { KitList } from './kit-list';
-import { EquipmentCalendar } from './equipment-calendar';
 import { toast } from 'sonner';
 
 export function EquipmentList() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState('inventory');
   
   // Inventory State
@@ -65,6 +76,7 @@ export function EquipmentList() {
   const [isCategoryManagerOpen, setIsCategoryManagerOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<any>(null); // For Edit or Checkout
   const [detailItem, setDetailItem] = useState<any>(null); // For Detail Sheet
+  const [deleteTarget, setDeleteTarget] = useState<any>(null);
 
   const queryClient = useQueryClient();
 
@@ -95,6 +107,18 @@ export function EquipmentList() {
       toast.success('Equipment checked in');
     },
     onError: () => toast.error('Failed to check in'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return api.delete(`/equipment/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['equipment'] });
+      toast.success('Equipment deleted');
+      setDeleteTarget(null);
+    },
+    onError: () => toast.error('Failed to delete equipment'),
   });
 
   const filteredEquipment = equipment?.filter((item: any) => {
@@ -170,6 +194,7 @@ export function EquipmentList() {
                             variant={viewMode === 'list' ? 'secondary' : 'ghost'} 
                             size="icon" 
                             className="h-8 w-8" 
+                            aria-label="List view"
                             onClick={() => setViewMode('list')}
                         >
                             <List className="h-4 w-4" />
@@ -178,6 +203,7 @@ export function EquipmentList() {
                             variant={viewMode === 'grid' ? 'secondary' : 'ghost'} 
                             size="icon" 
                             className="h-8 w-8" 
+                            aria-label="Grid view"
                             onClick={() => setViewMode('grid')}
                         >
                             <LayoutGrid className="h-4 w-4" />
@@ -246,7 +272,7 @@ export function EquipmentList() {
                                     <TableCell onClick={(e) => e.stopPropagation()}>
                                         <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
-                                            <Button variant="ghost" className="h-8 w-8 p-0">
+                                            <Button variant="ghost" className="h-8 w-8 p-0" aria-label="Equipment actions">
                                             <MoreHorizontal className="h-4 w-4" />
                                             </Button>
                                         </DropdownMenuTrigger>
@@ -268,7 +294,12 @@ export function EquipmentList() {
 
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem onClick={() => handleEdit(item)}>Edit Item</DropdownMenuItem>
-                                            <DropdownMenuItem className="text-red-600">Delete</DropdownMenuItem>
+                                            <DropdownMenuItem
+                                              className="text-red-600"
+                                              onClick={() => setDeleteTarget(item)}
+                                            >
+                                              Delete
+                                            </DropdownMenuItem>
                                         </DropdownMenuContent>
                                         </DropdownMenu>
                                     </TableCell>
@@ -307,7 +338,7 @@ export function EquipmentList() {
                     <p className="text-muted-foreground">
                         We have moved the availability calendar to a dedicated, full-screen Operations Dashboard with advanced filtering and details.
                     </p>
-                    <Button onClick={() => window.location.href = '/dashboard/equipment/operations'}>
+                    <Button onClick={() => router.push('/dashboard/equipment/operations')}>
                         Open Command Center
                     </Button>
                  </div>
@@ -339,6 +370,27 @@ export function EquipmentList() {
         onOpenChange={(open) => !open && setDetailItem(null)}
         equipment={detailItem}
       />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete equipment item?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will remove {deleteTarget?.name} from your active inventory.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+            >
+              {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

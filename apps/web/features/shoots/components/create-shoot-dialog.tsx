@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import axios from "axios"
 import { Plus } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -19,7 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useCreateShoot } from "@/features/shoots/api/shoots"
 import { ChecklistManager } from "@/features/checklists/components/checklist-manager"
 import { Checklist } from "@/features/checklists/api/checklists"
-import { ShootForm, ShootFormValues } from "./shoot-form"
+import { ShootForm, ShootFormValues, combineDateTime } from "./shoot-form"
 import { ShootAssignments, PendingShootAssignment } from "./shoot-assignments"
 
 interface CreateShootDialogProps {
@@ -37,12 +38,14 @@ export function CreateShootDialog({ projectId }: CreateShootDialogProps) {
   function onSubmit(values: ShootFormValues) {
     if (!values.dateRange?.from) return
 
+    const { start, end } = combineDateTime(values)
+
     createShoot({
       title: values.title,
-      description: values.description,
-      location: values.location,
-      startsAt: values.dateRange.from.toISOString(),
-      endsAt: values.dateRange.to ? values.dateRange.to.toISOString() : values.dateRange.from.toISOString(),
+      description: values.description || undefined,
+      location: values.location || undefined,
+      startsAt: start.toISOString(),
+      endsAt: end.toISOString(),
       projectId,
       assignments: assignments.map(a => ({ userId: a.userId, role: a.role })),
       checklists: pendingChecklists.map(c => ({ title: c.title, items: c.items }))
@@ -52,11 +55,12 @@ export function CreateShootDialog({ projectId }: CreateShootDialogProps) {
         setAssignments([])
         setPendingChecklists([])
       },
-      onError: (error: any) => {
+      onError: (error: unknown) => {
+        const msg = axios.isAxiosError(error) ? error.response?.data?.message : null
         toast({
             variant: "destructive",
             title: "Failed to create shoot",
-            description: error.response?.data?.message || "Something went wrong."
+            description: typeof msg === "string" ? msg : "Something went wrong."
         })
       }
     })

@@ -1,38 +1,46 @@
-import api from '@/lib/api';
-import { z } from 'zod';
+import api from "@/lib/api";
+import {
+  AcceptInviteInput,
+  AcceptInviteSchema,
+  AuthResponse,
+  AuthUser,
+  LoginInput,
+  LoginSchema,
+  Permission,
+  RegisterStudioInput,
+  RegisterStudioSchema,
+} from "@lumi/shared";
 
-// Define schemas here or in a shared types file
-export const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-});
+export {
+  AcceptInviteSchema as acceptInviteSchema,
+  LoginSchema as loginSchema,
+  RegisterStudioSchema as registerStudioSchema,
+};
 
-export const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  tenantId: z.string().uuid(),
-});
+export type LoginDto = LoginInput;
+export type RegisterStudioDto = RegisterStudioInput;
+export type AcceptInviteDto = AcceptInviteInput;
 
-export type LoginDto = z.infer<typeof loginSchema>;
-export type RegisterDto = z.infer<typeof registerSchema>;
-
-export interface AuthResponse {
-  access_token: string;
-  user: {
-    id: string;
-    email: string;
-    roles: string[];
-    tenantId: string;
-  };
+export interface MeResponse {
+  user: AuthUser;
+  permissions: Permission[];
 }
 
 export const authApi = {
-  login: async (data: LoginDto) => {
-    const response = await api.post<AuthResponse>('/auth/login', data);
+  login: async (data: LoginDto): Promise<AuthResponse> => {
+    const response = await api.post<AuthResponse>("/auth/login", data);
     return response.data;
   },
-  register: async (data: RegisterDto) => {
-    const response = await api.post<AuthResponse>('/auth/register', data);
+  registerStudio: async (data: RegisterStudioDto): Promise<AuthResponse> => {
+    const response = await api.post<AuthResponse>("/auth/register-studio", data);
+    return response.data;
+  },
+  acceptInvite: async (data: AcceptInviteDto): Promise<AuthResponse> => {
+    const response = await api.post<AuthResponse>("/auth/accept-invite", data);
+    return response.data;
+  },
+  me: async (): Promise<MeResponse> => {
+    const response = await api.get<MeResponse>("/auth/me");
     return response.data;
   },
 };

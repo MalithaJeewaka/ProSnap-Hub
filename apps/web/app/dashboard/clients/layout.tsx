@@ -1,15 +1,10 @@
-"use client"
+import { Permission } from "@lumi/shared";
+import { RoleGuard } from "@/features/auth/components/role-guard";
 
-import { RoleGuard } from "@/features/auth/components/role-guard"
-
-export default function ClientsLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export default function ClientsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <RoleGuard allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN']}>
+    <RoleGuard requiredPermissions={[Permission.CLIENTS_VIEW]}>
       {children}
     </RoleGuard>
-  )
+  );
 }

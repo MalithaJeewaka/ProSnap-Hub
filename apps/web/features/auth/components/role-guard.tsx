@@ -1,36 +1,55 @@
-"use client"
+"use client";
 
-import { useAuthStore } from "@/store/use-auth-store"
-import { useRouter } from "next/navigation"
-import { useEffect } from "react"
-import { Loader2 } from "lucide-react"
+import { useAuthStore } from "@/store/use-auth-store";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { Loader2 } from "lucide-react";
+import { Permission, hasPermissions } from "@lumi/shared";
 
 interface RoleGuardProps {
-  children: React.ReactNode
-  allowedRoles: string[]
+  children: React.ReactNode;
+  allowedRoles?: string[];
+  requiredPermissions?: Permission[];
 }
 
-export function RoleGuard({ children, allowedRoles }: RoleGuardProps) {
-  const { user, _hasHydrated } = useAuthStore()
-  const router = useRouter()
+export function RoleGuard({
+  children,
+  allowedRoles,
+  requiredPermissions,
+}: RoleGuardProps) {
+  const { user, _hasHydrated } = useAuthStore();
+  const router = useRouter();
+
+  const isAuthorized = (() => {
+    if (!user) return false;
+    const rolePass =
+      !allowedRoles ||
+      allowedRoles.length === 0 ||
+      user.roles.some((role) => allowedRoles.includes(role));
+    const permPass =
+      !requiredPermissions ||
+      requiredPermissions.length === 0 ||
+      hasPermissions(user.roles, requiredPermissions);
+    return rolePass && permPass;
+  })();
 
   useEffect(() => {
-    if (_hasHydrated && user) {
-      const hasPermission = user.roles.some(role => allowedRoles.includes(role))
-      if (!hasPermission) {
-        router.push("/dashboard") // Redirect to home dashboard
-      }
+    if (_hasHydrated && user && !isAuthorized) {
+      router.replace("/dashboard");
     }
-  }, [user, _hasHydrated, allowedRoles, router])
+  }, [user, _hasHydrated, isAuthorized, router]);
 
   if (!_hasHydrated || !user) {
-    return <div className="flex h-[50vh] items-center justify-center"><Loader2 className="animate-spin" /></div>
+    return (
+      <div className="flex h-[50vh] items-center justify-center">
+        <Loader2 className="animate-spin text-muted-foreground" />
+      </div>
+    );
   }
 
-  const hasPermission = user.roles.some(role => allowedRoles.includes(role))
-  if (!hasPermission) {
-    return null // Return null while redirecting
+  if (!isAuthorized) {
+    return null;
   }
 
-  return <>{children}</>
+  return <>{children}</>;
 }

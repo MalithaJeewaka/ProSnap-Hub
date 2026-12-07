@@ -1,166 +1,175 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import api from "@/lib/api"
-import { z } from "zod"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import api from "@/lib/api";
 
-export type ShootStatus =  "SCHEDULED" | "COMPLETED" | "CANCELLED"
+export type ShootStatus = "SCHEDULED" | "COMPLETED" | "CANCELLED";
 
 export interface ShootAssignment {
-  id: string
-  userId: string
-  shootId: string
-  role: string
+  id: string;
+  userId: string;
+  shootId: string;
+  role: string;
   user: {
-      id: string
-      firstName: string
-      lastName: string
-      email: string
-  }
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    email: string;
+    roles?: string[];
+  };
 }
 
 export interface Shoot {
-  id: string
-  title: string
-  description?: string
-  location?: string
-  startsAt: string
-  endsAt: string
-  projectId: string
-  status: ShootStatus
-  createdAt: string
-  updatedAt: string
-  assignments?: ShootAssignment[]
+  id: string;
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  startsAt: string;
+  endsAt: string;
+  projectId: string;
+  status: ShootStatus;
+  version?: number;
+  createdAt: string;
+  updatedAt: string;
+  project?: {
+    id?: string;
+    title: string;
+  };
+  assignments?: ShootAssignment[];
 }
 
 export type CreateShootDto = {
-  title: string
-  description?: string
-  location?: string
-  startsAt: string
-  endsAt: string
-  projectId: string
-  assignments?: { userId: string, role: string }[]
-  checklists?: { title: string, items?: { text: string, completed?: boolean }[] }[]
-}
+  title: string;
+  description?: string;
+  location?: string;
+  startsAt: string;
+  endsAt: string;
+  projectId: string;
+  status?: ShootStatus;
+  assignments?: { userId: string; role: string }[];
+  checklists?: { title: string; items?: { text: string; completed?: boolean }[] }[];
+};
 
 export type UpdateShootDto = Partial<CreateShootDto> & {
-  status?: ShootStatus
-}
+  status?: ShootStatus;
+  version?: number;
+};
 
 export type AssignUserDto = {
-    userId: string
-    role: string
-}
+  userId: string;
+  role: string;
+};
 
 export const shootsApi = {
-  // Not used often directly, usually we fetch via project relation
-  getAll: async (projectId?: string) => { 
-    const response = await api.get("/shoots", { params: { projectId } })
-    return response.data as Shoot[]
+  getAll: async (projectId?: string) => {
+    const response = await api.get<Shoot[]>("/shoots", { params: { projectId } });
+    return response.data;
   },
   getOne: async (id: string) => {
-    const response = await api.get(`/shoots/${id}`)
-    return response.data as Shoot
+    const response = await api.get<Shoot>(`/shoots/${id}`);
+    return response.data;
   },
   create: async (data: CreateShootDto) => {
-    const response = await api.post("/shoots", data)
-    return response.data as Shoot
+    const response = await api.post<Shoot>("/shoots", data);
+    return response.data;
   },
   update: async ({ id, payload }: { id: string; payload: UpdateShootDto }) => {
-    const response = await api.patch(`/shoots/${id}`, payload)
-    return response.data as Shoot
+    const response = await api.patch<Shoot>(`/shoots/${id}`, payload);
+    return response.data;
   },
   delete: async (id: string) => {
-    const response = await api.delete(`/shoots/${id}`)
-    return response.data
+    const response = await api.delete(`/shoots/${id}`);
+    return response.data;
   },
   assignUser: async ({ id, payload }: { id: string; payload: AssignUserDto }) => {
-      const response = await api.post(`/shoots/${id}/assignments`, payload)
-      return response.data
+    const response = await api.post(`/shoots/${id}/assignments`, payload);
+    return response.data;
   },
   removeAssignment: async ({ id, userId }: { id: string; userId: string }) => {
-      const response = await api.delete(`/shoots/${id}/assignments/${userId}`)
-      return response.data
-  }
-}
+    const response = await api.delete(`/shoots/${id}/assignments/${userId}`);
+    return response.data;
+  },
+};
 
 export function useShoots(projectId?: string) {
   return useQuery({
-    queryKey: ["shoots", projectId],
+    queryKey: ["shoots", projectId ?? "all"],
     queryFn: () => shootsApi.getAll(projectId),
-    enabled: true, // Always enabled, API determines filter
-  })
+  });
 }
 
 export function useShoot(id?: string) {
   return useQuery({
-    queryKey: ["shoots", id],
+    queryKey: ["shoot", id],
     queryFn: () => shootsApi.getOne(id!),
-    enabled: !!id,
-  })
+    enabled: Boolean(id),
+  });
+}
+
+function invalidateShootAndProjectCaches(
+  queryClient: ReturnType<typeof useQueryClient>,
+  projectId?: string,
+  shootId?: string,
+) {
+  queryClient.invalidateQueries({ queryKey: ["projects"] });
+  if (projectId) {
+    queryClient.invalidateQueries({ queryKey: ["projects", projectId] });
+  }
+  queryClient.invalidateQueries({ queryKey: ["shoots"] });
+  queryClient.invalidateQueries({ queryKey: ["shoot"] });
+  if (shootId) {
+    queryClient.invalidateQueries({ queryKey: ["shoot", shootId] });
+  }
+  queryClient.invalidateQueries({ queryKey: ["dashboard-shoots"] });
 }
 
 export function useCreateShoot() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: shootsApi.create,
     onSuccess: (newShoot) => {
-      // Invalidate project query to refresh shoots list in Project Details
-      queryClient.invalidateQueries({ queryKey: ["project", newShoot.projectId] })
-      queryClient.invalidateQueries({ queryKey: ["shoots"] })
+      invalidateShootAndProjectCaches(queryClient, newShoot.projectId, newShoot.id);
     },
-  })
+  });
 }
 
 export function useUpdateShoot() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: shootsApi.update,
     onSuccess: (updatedShoot) => {
-      queryClient.invalidateQueries({ queryKey: ["project", updatedShoot.projectId] })
-      queryClient.invalidateQueries({ queryKey: ["shoots"] })
+      invalidateShootAndProjectCaches(queryClient, updatedShoot.projectId, updatedShoot.id);
     },
-  })
+  });
 }
 
 export function useDeleteShoot() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: shootsApi.delete,
-    // Note: We can't easily know projectId here unless passed in.
-    // Ideally we invalidate generic projects or specific one if context available.
-    // For now we will invalidate all projects and refetch current view.
     onSuccess: () => {
-       queryClient.invalidateQueries({ queryKey: ["projects"] })
-       // Also try to granularly invalidate matches
-       queryClient.invalidateQueries({ queryKey: ["project"] })
-       queryClient.invalidateQueries({ queryKey: ["shoots"] })
+      invalidateShootAndProjectCaches(queryClient);
     },
-  })
+  });
 }
 
 export function useAssignUser() {
-    const queryClient = useQueryClient()
-    return useMutation({
-        mutationFn: shootsApi.assignUser,
-        onSuccess: () => {
-             // Invalidate to refresh assignments
-             queryClient.invalidateQueries({ queryKey: ["project"] })
-             queryClient.invalidateQueries({ queryKey: ["shoots"] })
-        }
-    })
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: shootsApi.assignUser,
+    onSuccess: (_data, variables) => {
+      invalidateShootAndProjectCaches(queryClient, undefined, variables.id);
+    },
+  });
 }
 
 export function useRemoveAssignment() {
-    const queryClient = useQueryClient()
-    return useMutation({
-        mutationFn: shootsApi.removeAssignment,
-        onSuccess: () => {
-             // Invalidate to refresh assignments
-             queryClient.invalidateQueries({ queryKey: ["project"] })
-             queryClient.invalidateQueries({ queryKey: ["shoots"] })
-        }
-    })
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: shootsApi.removeAssignment,
+    onSuccess: (_data, variables) => {
+      invalidateShootAndProjectCaches(queryClient, undefined, variables.id);
+    },
+  });
 }

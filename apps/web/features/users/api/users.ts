@@ -1,52 +1,63 @@
 import api from '@/lib/api';
-import { z } from 'zod';
-
-export const createUserSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  firstName: z.string().min(2),
-  lastName: z.string().min(2),
-  roles: z.array(z.string()).min(1, "Select at least one role"),
-});
-
-export type CreateUserDto = z.infer<typeof createUserSchema>;
-
 import { useQuery } from '@tanstack/react-query';
+import { TENANT_ASSIGNABLE_ROLES } from '@lumi/shared';
 
-// ... (existing imports and schema)
+export const ASSIGNABLE_ROLE_OPTIONS = TENANT_ASSIGNABLE_ROLES.map((id) => ({
+  id: id as string,
+  label: id.charAt(0) + id.slice(1).toLowerCase().replace('_', ' '),
+}));
 
 export interface User {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    roles: string[];
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string;
+  roles: string[];
+  tenantId?: string;
+  version?: number;
+  createdAt?: string;
+  tenant?: { name: string; slug: string };
+}
+
+export interface InviteResult {
+  inviteId: string;
+  email: string;
+  roles: string[];
+  expiresAt: string;
+  inviteToken: string;
+  inviteUrl: string;
+}
+
+export interface UpdateUserPayload {
+  firstName?: string;
+  lastName?: string;
+  roles?: string[];
+  version?: number;
 }
 
 export const usersApi = {
-  create: async (data: CreateUserDto) => {
-    const response = await api.post('/users', data);
+  invite: async (data: { email: string; roles: string[] }) => {
+    const response = await api.post<InviteResult>('/users/invite', data);
     return response.data;
   },
   findAll: async () => {
-    const response = await api.get('/users');
-    return response.data as User[];
+    const response = await api.get<User[]>('/users');
+    return response.data;
   },
-  
-  update: async (id: string, data: Partial<CreateUserDto>) => {
-    const response = await api.patch(`/users/${id}`, data)
-    return response.data
+  update: async (id: string, data: UpdateUserPayload) => {
+    const response = await api.patch<User>(`/users/${id}`, data);
+    return response.data;
   },
-
   delete: async (id: string) => {
-    const response = await api.delete(`/users/${id}`)
-    return response.data
+    const response = await api.delete(`/users/${id}`);
+    return response.data;
   },
 };
 
-export function useUsers() {
-    return useQuery({
-        queryKey: ['users'],
-        queryFn: usersApi.findAll
-    });
+export function useUsers(options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: ['users'],
+    queryFn: usersApi.findAll,
+    enabled: options?.enabled ?? true,
+  });
 }

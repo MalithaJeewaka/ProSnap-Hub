@@ -66,6 +66,7 @@ export function EquipmentForm({ open, onOpenChange, equipmentToEdit, onCreateCat
       brand: '',
       model: '',
       status: 'AVAILABLE',
+      imageUrl: '',
     },
   });
 
@@ -76,6 +77,7 @@ export function EquipmentForm({ open, onOpenChange, equipmentToEdit, onCreateCat
       const res = await api.get('/equipment-categories'); 
       return res.data; 
     },
+    enabled: open,
   });
 
   useEffect(() => {
@@ -87,6 +89,7 @@ export function EquipmentForm({ open, onOpenChange, equipmentToEdit, onCreateCat
         brand: equipmentToEdit.brand || undefined,
         model: equipmentToEdit.model || undefined,
         status: equipmentToEdit.status,
+        imageUrl: equipmentToEdit.imageUrl || '',
       });
     } else {
       form.reset({
@@ -96,6 +99,7 @@ export function EquipmentForm({ open, onOpenChange, equipmentToEdit, onCreateCat
         brand: '',
         model: '',
         status: 'AVAILABLE',
+        imageUrl: '',
       });
     }
   }, [equipmentToEdit, form, open]);

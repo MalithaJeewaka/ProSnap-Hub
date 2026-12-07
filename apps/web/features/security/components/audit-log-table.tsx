@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Loader2 } from "lucide-react"
+import { formatPersonName } from "@/lib/dates"
 
 interface AuditLogTableProps {
   tenantId?: string;
@@ -41,8 +42,8 @@ export function AuditLogTable({ tenantId }: AuditLogTableProps) {
           {logs?.map((log: any) => (
             <TableRow key={log.id}>
               <TableCell className="font-medium">
-                 {log.user.firstName} {log.user.lastName} <br/>
-                 <span className="text-xs text-muted-foreground">{log.user.email}</span>
+                 {formatPersonName(log.user, 'System')} <br/>
+                 <span className="text-xs text-muted-foreground">{log.user?.email ?? ''}</span>
               </TableCell>
               <TableCell>{log.action}</TableCell>
               <TableCell className="max-w-[200px] truncate" title={JSON.stringify(log.details)}>

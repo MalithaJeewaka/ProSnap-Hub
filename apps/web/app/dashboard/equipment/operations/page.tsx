@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { Views, View } from 'react-big-calendar';
-import { addDays, addHours } from 'date-fns';
+import { addDays, addHours, format } from 'date-fns';
 
 import { KpiHeader } from '@/features/equipment/components/dashboard/kpi-header';
 import { FilterSidebar } from '@/features/equipment/components/dashboard/filter-sidebar';
@@ -16,11 +16,15 @@ export default function EquipmentOperationsPage() {
   const [view, setView] = useState<View>(Views.DAY);
   const [date, setDate] = useState(new Date());
   const [search, setSearch] = useState('');
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
+
+  const dateKey = format(date, 'yyyy-MM-dd');
 
   // Queries
   const { data: assignments } = useQuery({
-    queryKey: ['calendar-events', date, view],
+    queryKey: ['calendar-events', dateKey, view],
     queryFn: async () => {
       const start = addDays(date, -7).toISOString();
       const end = addDays(date, 7).toISOString();
@@ -69,12 +73,20 @@ export default function EquipmentOperationsPage() {
             );
         }
     }
+    if (selectedStatuses.length > 0) {
+      filtered = filtered.filter((item: any) => selectedStatuses.includes(item.status));
+    }
+
+    if (selectedCategories.length > 0) {
+      filtered = filtered.filter((item: any) => selectedCategories.includes(item.categoryId));
+    }
+
     return filtered.map((item: any) => ({
       id: item.id,
       title: item.name,
       category: item.category?.name
     }));
-  }, [equipment, search, kits]);
+  }, [equipment, search, kits, selectedStatuses, selectedCategories]);
 
   const events = useMemo(() => {
     if (!assignments) return [];
@@ -102,14 +114,20 @@ export default function EquipmentOperationsPage() {
       {/* Top Section */}
       <div className="p-4 pb-0">
           <h1 className="text-2xl font-bold tracking-tight mb-4">Equipment Command Center</h1>
-          <KpiHeader />
+          <KpiHeader equipment={equipment} assignments={assignments} />
       </div>
 
       {/* Main Workspace (3-Pane) */}
       <div className="flex flex-1 border-t overflow-hidden">
           
           {/* Left: Filters */}
-          <FilterSidebar onSearchChange={setSearch} />
+          <FilterSidebar
+            onSearchChange={setSearch}
+            selectedStatuses={selectedStatuses}
+            onStatusesChange={setSelectedStatuses}
+            selectedCategories={selectedCategories}
+            onCategoriesChange={setSelectedCategories}
+          />
 
           {/* Center: Calendar */}
           <div className="flex-1 bg-muted/10 p-4 overflow-y-auto">

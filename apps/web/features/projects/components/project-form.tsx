@@ -1,4 +1,3 @@
-// @ts-nocheck
 "use client"
 
 import { useForm } from "react-hook-form"
@@ -36,11 +35,14 @@ import { CreateClientDialog } from "@/features/clients/components/create-client-
 
 const formSchema = z.object({
   title: z.string().min(2, "Title must be at least 2 characters."),
-  clientId: z.string().min(1, "Please select a client."), 
-  description: z.string().optional(),
-  status: z.enum(['INQUIRY', 'CONFIRMED', 'IN_PROGRESS', 'EDITING', 'COMPLETED', 'CANCELLED']).default('INQUIRY'),
+  clientId: z.string().min(1, "Please select a client."),
+  description: z.string(),
+  status: z.enum(['INQUIRY', 'CONFIRMED', 'IN_PROGRESS', 'EDITING', 'COMPLETED', 'CANCELLED']),
   startDate: z.date().optional(),
   endDate: z.date().optional(),
+}).refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, {
+  message: "End date must be on or after start date",
+  path: ["endDate"],
 })
 
 export type ProjectFormValues = z.infer<typeof formSchema>
@@ -68,7 +70,6 @@ export function ProjectForm({
   })
 
   const form = useForm<ProjectFormValues>({
-    // @ts-ignore
     resolver: zodResolver(formSchema),
     defaultValues: {
       title: "",
@@ -157,7 +158,7 @@ export function ProjectForm({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Status</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select status" />

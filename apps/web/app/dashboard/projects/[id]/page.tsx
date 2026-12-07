@@ -4,9 +4,12 @@ import { useParams, useRouter } from "next/navigation"
 import { format } from "date-fns"
 import { CalendarIcon, MapPin, Clock, Edit, Trash2, Mail, User, MoreVertical, Pencil, Trash } from "lucide-react"
 import { useState } from "react"
+import { toast } from "sonner"
 
 import { useProject, useDeleteProject } from "@/features/projects/api/projects"
 import { useDeleteShoot, Shoot } from "@/features/shoots/api/shoots"
+import { InvoicesList } from "@/features/finance/components/invoices-list"
+import { CommentsSection } from "@/components/shared/comments-section"
 import { EditProjectDialog } from "@/features/projects/components/edit-project-dialog"
 import { EditShootDialog } from "@/features/shoots/components/edit-shoot-dialog"
 import { ViewShootDialog } from "@/features/shoots/components/view-shoot-dialog"
@@ -52,8 +55,12 @@ export default function ProjectDetailsPage() {
       deleteShoot(id, {
           onSuccess: () => {
               setDeletingShoot(null)
-              setViewingShoot(null) // Close view if deleted from inside view (though usually confirms first)
-          }
+              setViewingShoot(null)
+              toast.success("Shoot deleted")
+          },
+          onError: () => {
+              toast.error("Failed to delete shoot")
+          },
       })
   }
 
@@ -76,8 +83,12 @@ export default function ProjectDetailsPage() {
   const handleDelete = () => {
     deleteProject(projectId, {
       onSuccess: () => {
+        toast.success("Project deleted")
         router.push("/dashboard/projects")
-      }
+      },
+      onError: () => {
+        toast.error("Failed to delete project")
+      },
     })
   }
 
@@ -137,8 +148,8 @@ export default function ProjectDetailsPage() {
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="shoots">Shoots</TabsTrigger>
+          <TabsTrigger value="invoices">Invoices</TabsTrigger>
           <TabsTrigger value="gallery" disabled>Gallery</TabsTrigger>
-          <TabsTrigger value="invoices" disabled>Invoices</TabsTrigger>
         </TabsList>
 
         {/* Overview Tab (lines 140-222 remain same) */}
@@ -153,7 +164,7 @@ export default function ProjectDetailsPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-1">
                         <span className="text-sm font-medium text-muted-foreground">Status</span>
-                        <div className="flext items-center">
+                        <div className="flex items-center">
                              <ProjectStatusBadge status={project.status} />
                         </div>
                     </div>
@@ -222,6 +233,7 @@ export default function ProjectDetailsPage() {
               </CardContent>
             </Card>
           </div>
+          <CommentsSection resourceType="projectId" resourceId={projectId} />
         </TabsContent>
 
         {/* Shoots Tab */}
@@ -247,11 +259,27 @@ export default function ProjectDetailsPage() {
                                         {shoot.location && <span className="flex items-center"><MapPin className="mr-1 h-3 w-3" /> {shoot.location}</span>}
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                     <Badge variant="outline">{shoot.status}</Badge>
-                                    <Button variant="ghost" size="icon" className="text-muted-foreground">
-                                        <MoreVertical className="h-4 w-4" />
-                                    </Button>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Shoot actions">
+                                            <MoreVertical className="h-4 w-4" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end">
+                                        <DropdownMenuItem onClick={() => setViewingShoot(shoot)}>View</DropdownMenuItem>
+                                        <DropdownMenuItem onClick={() => setEditingShoot(shoot)}>
+                                          <Pencil className="mr-2 h-4 w-4" /> Edit
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                          className="text-destructive"
+                                          onClick={() => setDeletingShoot(shoot)}
+                                        >
+                                          <Trash className="mr-2 h-4 w-4" /> Delete
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                 </div>
                              </div>
                         ))}
@@ -266,6 +294,10 @@ export default function ProjectDetailsPage() {
                 </div>
             </CardContent>
            </Card>
+        </TabsContent>
+
+        <TabsContent value="invoices" className="space-y-4">
+          <InvoicesList projectId={projectId} />
         </TabsContent>
 
         {/* Helper Dialogs */}

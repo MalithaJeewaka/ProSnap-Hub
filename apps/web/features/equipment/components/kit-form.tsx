@@ -61,13 +61,12 @@ export function KitForm({ open, onOpenChange, kitToEdit }: KitFormProps) {
 
   // Fetch Available Equipment (and currently in-kit items if editing)
   const { data: equipment } = useQuery({
-    queryKey: ['equipment', 'available-for-kits'], // Customize key if needed
+    queryKey: ['equipment'],
     queryFn: async () => {
-      const res = await api.get('/equipment'); // Fetch all for simplicity, can filter in backend
+      const res = await api.get('/equipment');
       return res.data;
     },
-    // We want all items so we can show them in the list, 
-    // but ideally we only show AVAILABLE ones unless they are already in the kit being edited.
+    enabled: open,
   });
 
   useEffect(() => {

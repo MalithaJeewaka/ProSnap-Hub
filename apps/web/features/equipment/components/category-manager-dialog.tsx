@@ -41,6 +41,7 @@ export function CategoryManagerDialog({ open, onOpenChange }: CategoryManagerDia
       const res = await api.get('/equipment-categories');
       return res.data;
     },
+    enabled: open,
   });
 
   const createMutation = useMutation({

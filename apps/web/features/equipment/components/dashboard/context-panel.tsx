@@ -1,13 +1,17 @@
 'use client';
 
-import { useState } from 'react'; // Added useState
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import api from '@/lib/api';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { X, Calendar as CalendarIcon, User, Package, AlertTriangle, ArrowRightCircle } from 'lucide-react';
 import { format } from 'date-fns';
+import { getInitials, formatPersonName } from '@/lib/dates';
 import { ReportIssueDialog } from './report-issue-dialog';
 
 interface ContextPanelProps {
@@ -17,6 +21,22 @@ interface ContextPanelProps {
 
 export function ContextPanel({ event, onClose }: ContextPanelProps) {
   const [showReportDialog, setShowReportDialog] = useState(false);
+  const queryClient = useQueryClient();
+
+  const checkInMutation = useMutation({
+    mutationFn: async (equipmentId: string) => {
+      return api.post(`/equipment/${equipmentId}/checkin`, { status: 'AVAILABLE' });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['calendar-events'] });
+      queryClient.invalidateQueries({ queryKey: ['equipment'] });
+      toast.success('Equipment checked in');
+      onClose();
+    },
+    onError: () => {
+      toast.error('Failed to check in equipment');
+    },
+  });
   
   if (!event) {
     return (
@@ -71,11 +91,12 @@ export function ContextPanel({ event, onClose }: ContextPanelProps) {
                 </h4>
                 <div className="flex items-center gap-3">
                     <Avatar>
-                        <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${event.raw.user.email}`} />
-                        <AvatarFallback>{event.raw.user.firstName?.[0]}</AvatarFallback>
+                        <AvatarFallback>
+                          {getInitials(event.raw.user.firstName, event.raw.user.lastName, event.raw.user.email)}
+                        </AvatarFallback>
                     </Avatar>
                     <div>
-                        <div className="font-medium">{event.raw.user.firstName} {event.raw.user.lastName}</div>
+                        <div className="font-medium">{formatPersonName(event.raw.user, 'Assigned User')}</div>
                         <div className="text-xs text-muted-foreground">{event.raw.user.email}</div>
                     </div>
                 </div>
@@ -99,9 +120,17 @@ export function ContextPanel({ event, onClose }: ContextPanelProps) {
          {/* Actions */}
          <div className="space-y-2">
             <h4 className="text-xs font-bold uppercase text-muted-foreground mb-3">Actions</h4>
-            <Button className="w-full justify-start" size="sm">
-                <ArrowRightCircle className="mr-2 h-4 w-4" /> Check In Now
-            </Button>
+            {event.status === 'ACTIVE' && (
+              <Button
+                className="w-full justify-start"
+                size="sm"
+                disabled={checkInMutation.isPending}
+                onClick={() => checkInMutation.mutate(event.resourceId)}
+              >
+                  <ArrowRightCircle className="mr-2 h-4 w-4" />
+                  {checkInMutation.isPending ? 'Checking In...' : 'Check In Now'}
+              </Button>
+            )}
             <Button variant="outline" className="w-full justify-start text-red-600 hover:text-red-700" size="sm" onClick={() => setShowReportDialog(true)}>
                 <AlertTriangle className="mr-2 h-4 w-4" /> Report Issue/Damage
             </Button>

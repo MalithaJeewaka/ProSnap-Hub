@@ -6,8 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Calendar, AlertCircle } from 'lucide-react';
-import { format } from 'date-fns';
 import { toast } from 'sonner';
+import { formatCalendarDate, getInitials, formatPersonName, parseCalendarDate } from '@/lib/dates';
 
 interface TasksListProps {
   projectId?: string;
@@ -88,19 +88,21 @@ export function TasksList({ projectId, shootId, assigneeId, status, limit }: Tas
             
             <div className="flex items-center gap-3 pt-1">
                 {task.assignee && (
-                    <div className="flex items-center gap-1.5" title={`Assigned to ${task.assignee.firstName}`}>
+                    <div className="flex items-center gap-1.5" title={`Assigned to ${formatPersonName(task.assignee)}`}>
                         <Avatar className="h-4 w-4">
-                            <AvatarFallback className="text-[9px]">{task.assignee.firstName[0]}</AvatarFallback>
+                            <AvatarFallback className="text-[9px]">
+                              {getInitials(task.assignee.firstName, task.assignee.lastName, task.assignee.email)}
+                            </AvatarFallback>
                         </Avatar>
-                        <span className="text-[10px] text-muted-foreground">{task.assignee.firstName}</span>
+                        <span className="text-[10px] text-muted-foreground">{formatPersonName(task.assignee)}</span>
                     </div>
                 )}
                 {task.dueDate && (
                     <span className={`flex items-center gap-1 text-[10px] ${
-                        new Date(task.dueDate) < new Date() && task.status !== 'DONE' ? 'text-red-500 font-medium' : 'text-muted-foreground'
+                        (parseCalendarDate(task.dueDate) ?? new Date(task.dueDate)) < new Date() && task.status !== 'DONE' ? 'text-red-500 font-medium' : 'text-muted-foreground'
                     }`}>
                         <Calendar className="h-3 w-3" />
-                        {format(new Date(task.dueDate), 'MMM d')}
+                        {formatCalendarDate(task.dueDate, 'MMM d')}
                     </span>
                 )}
                 {task.project && (

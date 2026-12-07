@@ -16,14 +16,15 @@ import {
 } from "@/components/ui/select"
 import { Trash2, UserPlus } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { getInitials, formatPersonName } from "@/lib/dates"
 
 export interface PendingShootAssignment {
   userId: string
   role: string
   user: {
       id: string
-      firstName: string
-      lastName: string
+      firstName: string | null
+      lastName: string | null
       email: string
   }
 }
@@ -38,7 +39,7 @@ interface ShootAssignmentsProps {
 
 export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmentsProps) {
   const { toast } = useToast()
-  const { data: users } = useUsers()
+  const { data: users } = useUsers({ enabled: true })
   const { mutate: assignUser, isPending: isAssigning } = useAssignUser()
   const { mutate: removeAssignment, isPending: isRemoving } = useRemoveAssignment()
   
@@ -131,14 +132,14 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
         {currentAssignments.length === 0 && (
             <p className="text-sm text-muted-foreground italic">No staff assigned yet.</p>
         )}
-        {currentAssignments.map((assignment, index) => (
-          <div key={index} className="flex items-center justify-between p-2 rounded-md bg-muted/50">
+        {currentAssignments.map((assignment) => (
+          <div key={assignment.userId} className="flex items-center justify-between p-2 rounded-md bg-muted/50">
             <div className="flex items-center gap-3">
                <Avatar className="h-8 w-8">
-                  <AvatarFallback>{assignment.user.firstName[0]}{assignment.user.lastName[0]}</AvatarFallback>
+                  <AvatarFallback>{getInitials(assignment.user.firstName, assignment.user.lastName, assignment.user.email)}</AvatarFallback>
                </Avatar>
                <div>
-                 <p className="text-sm font-medium">{assignment.user.firstName} {assignment.user.lastName}</p>
+                 <p className="text-sm font-medium">{formatPersonName(assignment.user)}</p>
                  <p className="text-xs text-muted-foreground">{assignment.role}</p>
                </div>
             </div>
@@ -186,8 +187,8 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
                     {filteredUsers?.map(user => {
                         const busyInfo = busyUsers?.find((b: any) => b.userId === user.id);
                         return (
-                            <SelectItem key={user.id} value={user.id} disabled={!!busyInfo && !shoot} className={busyInfo ? 'opacity-50' : ''}>
-                                {user.firstName} {user.lastName} {busyInfo ? `(Busy: ${busyInfo.shootTitle})` : ''}
+                            <SelectItem key={user.id} value={user.id} disabled={!!busyInfo} className={busyInfo ? 'opacity-50' : ''}>
+                                {formatPersonName(user)} {busyInfo ? `(Busy: ${busyInfo.shootTitle})` : ''}
                             </SelectItem>
                         )
                     })}

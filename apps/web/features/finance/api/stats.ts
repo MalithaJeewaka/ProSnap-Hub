@@ -1,12 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import type { FinanceStats } from '@lumi/shared';
 import api from '@/lib/api';
 
-export interface FinanceStats {
-    totalRevenue: number;
-    totalExpenses: number;
-    netProfit: number;
-    outstanding: number;
-}
+export type { FinanceStats };
 
 export const useFinanceStats = (projectId?: string) => {
   return useQuery({

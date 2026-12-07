@@ -11,9 +11,27 @@ import { cn } from '@/lib/utils';
 
 interface FilterSidebarProps {
   onSearchChange: (val: string) => void;
+  selectedStatuses: string[];
+  onStatusesChange: (statuses: string[]) => void;
+  selectedCategories: string[];
+  onCategoriesChange: (categories: string[]) => void;
 }
 
-export function FilterSidebar({ onSearchChange }: FilterSidebarProps) {
+const STATUS_OPTIONS = [
+  { value: 'AVAILABLE', label: 'Available' },
+  { value: 'IN_USE', label: 'In Use' },
+  { value: 'MAINTENANCE', label: 'Maintenance' },
+  { value: 'RETIRED', label: 'Retired' },
+  { value: 'LOST', label: 'Lost' },
+];
+
+export function FilterSidebar({
+  onSearchChange,
+  selectedStatuses,
+  onStatusesChange,
+  selectedCategories,
+  onCategoriesChange,
+}: FilterSidebarProps) {
   const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState('');
 
@@ -27,6 +45,27 @@ export function FilterSidebar({ onSearchChange }: FilterSidebarProps) {
       queryKey: ['equipment-kits'], 
       queryFn: async () => (await api.get('/equipment-kits')).data 
   });
+
+  const { data: categories } = useQuery({
+      queryKey: ['equipment-categories'],
+      queryFn: async () => (await api.get('/equipment-categories')).data,
+  });
+
+  const toggleStatus = (status: string, checked: boolean) => {
+    if (checked) {
+      onStatusesChange([...selectedStatuses, status]);
+    } else {
+      onStatusesChange(selectedStatuses.filter((s) => s !== status));
+    }
+  };
+
+  const toggleCategory = (categoryId: string, checked: boolean) => {
+    if (checked) {
+      onCategoriesChange([...selectedCategories, categoryId]);
+    } else {
+      onCategoriesChange(selectedCategories.filter((c) => c !== categoryId));
+    }
+  };
 
   const handleSelect = (val: string) => {
       setSearchValue(val);
@@ -146,11 +185,15 @@ export function FilterSidebar({ onSearchChange }: FilterSidebarProps) {
           <div className="space-y-3">
              <Label className="text-xs uppercase text-muted-foreground font-bold">Status</Label>
              <div className="space-y-2">
-                {['Available', 'In Use', 'Maintenance', 'Overdue'].map((status) => (
-                    <div key={status} className="flex items-center space-x-2">
-                        <Checkbox id={status} />
-                        <label htmlFor={status} className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                            {status}
+                {STATUS_OPTIONS.map((status) => (
+                    <div key={status.value} className="flex items-center space-x-2">
+                        <Checkbox
+                          id={`status-${status.value}`}
+                          checked={selectedStatuses.includes(status.value)}
+                          onCheckedChange={(checked) => toggleStatus(status.value, checked === true)}
+                        />
+                        <label htmlFor={`status-${status.value}`} className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                            {status.label}
                         </label>
                     </div>
                 ))}
@@ -160,14 +203,21 @@ export function FilterSidebar({ onSearchChange }: FilterSidebarProps) {
           <div className="space-y-3">
              <Label className="text-xs uppercase text-muted-foreground font-bold">Categories</Label>
              <div className="space-y-2">
-                {['Cameras', 'Lenses', 'Lighting', 'Audio', 'Grip'].map((cat) => (
-                    <div key={cat} className="flex items-center space-x-2">
-                        <Checkbox id={cat} />
-                        <label htmlFor={cat} className="text-sm font-medium leading-none">
-                            {cat}
+                {categories?.map((cat: any) => (
+                    <div key={cat.id} className="flex items-center space-x-2">
+                        <Checkbox
+                          id={`cat-${cat.id}`}
+                          checked={selectedCategories.includes(cat.id)}
+                          onCheckedChange={(checked) => toggleCategory(cat.id, checked === true)}
+                        />
+                        <label htmlFor={`cat-${cat.id}`} className="text-sm font-medium leading-none">
+                            {cat.name}
                         </label>
                     </div>
                 ))}
+                {(!categories || categories.length === 0) && (
+                  <p className="text-xs text-muted-foreground">No categories</p>
+                )}
              </div>
           </div>
         </div>
@@ -181,6 +231,8 @@ export function FilterSidebar({ onSearchChange }: FilterSidebarProps) {
             onClick={() => {
                 setSearchValue('');
                 onSearchChange('');
+                onStatusesChange([]);
+                onCategoriesChange([]);
             }}
         >
             <RefreshCcw className="mr-2 h-3 w-3" /> Reset Filters

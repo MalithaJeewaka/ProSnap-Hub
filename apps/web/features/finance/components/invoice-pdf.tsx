@@ -1,7 +1,7 @@
 
-import { Page, Text, View, Document, StyleSheet, Font } from '@react-pdf/renderer';
+import { Page, Text, View, Document, StyleSheet } from '@react-pdf/renderer';
 import { Invoice } from '../api/invoices';
-import { format } from 'date-fns';
+import { formatCalendarDate, formatPersonName } from '@/lib/dates';
 
 // Create styles
 const styles = StyleSheet.create({
@@ -181,9 +181,9 @@ export const InvoicePDF = ({ invoice, tenantName = 'Lumi Studio' }: InvoicePDFPr
           <View style={styles.section}>
             <Text style={styles.label}>Bill To:</Text>
             <Text style={styles.value}>
-                  {invoice.client?.companyName || `${invoice.client?.firstName} ${invoice.client?.lastName}`}
+                  {formatPersonName(invoice.client, 'Client')}
             </Text>
-            <Text style={styles.value}>{invoice.client?.email}</Text>
+            <Text style={styles.value}>{invoice.client?.email || ''}</Text>
           </View>
           <View style={styles.section}>
              <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
@@ -193,12 +193,12 @@ export const InvoicePDF = ({ invoice, tenantName = 'Lumi Studio' }: InvoicePDFPr
                  </View>
                  <View>
                     <Text style={styles.label}>Date</Text>
-                    <Text style={styles.value}>{format(new Date(invoice.issuedDate), 'MMM d, yyyy')}</Text>
+                    <Text style={styles.value}>{formatCalendarDate(invoice.issuedDate)}</Text>
                  </View>
              </View>
              <View style={{marginTop: 10}}>
                 <Text style={styles.label}>Due Date</Text>
-                <Text style={styles.value}>{format(new Date(invoice.dueDate), 'MMM d, yyyy')}</Text>
+                <Text style={styles.value}>{formatCalendarDate(invoice.dueDate)}</Text>
              </View>
           </View>
       </View>

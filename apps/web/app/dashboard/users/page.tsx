@@ -7,6 +7,17 @@ import { Calendar, Building2 } from "lucide-react"
 
 import { useAuthStore } from "@/store/use-auth-store"
 import { usersApi } from "@/features/users/api/users"
+import axios from "axios"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { tenantsApi } from "@/features/tenants/api/tenants"
 import { InviteUserForm } from "@/features/users/components/invite-user-form"
 import { EditUserDialog } from "@/features/users/components/edit-user-dialog"
@@ -50,9 +61,16 @@ export default function UsersPage() {
 
   // ... (existing queries)
 
+  const [userToRemove, setUserToRemove] = useState<User | null>(null)
+
   const handleEdit = (user: User) => {
     setEditingUser(user)
     setIsEditOpen(true)
+  }
+
+  const handleEditOpenChange = (open: boolean) => {
+    setIsEditOpen(open)
+    if (!open) setEditingUser(null)
   }
 
   const { data: users, isLoading } = useQuery({
@@ -67,15 +85,17 @@ export default function UsersPage() {
     enabled: !!isSuperAdmin,
   })
 
-  const handleDelete = async (userId: string) => {
-    if (!confirm("Are you sure you want to remove this user?")) return;
-    
+  const confirmRemove = async () => {
+    if (!userToRemove) return;
     try {
-      await usersApi.delete(userId);
+      await usersApi.delete(userToRemove.id);
       toast.success("User removed successfully");
       queryClient.invalidateQueries({ queryKey: ['users'] });
     } catch (error) {
-      toast.error("Failed to remove user");
+      const msg = axios.isAxiosError(error) ? error.response?.data?.message : null
+      toast.error(typeof msg === "string" ? msg : "Failed to remove user");
+    } finally {
+      setUserToRemove(null)
     }
   }
 
@@ -150,7 +170,7 @@ export default function UsersPage() {
                     </div>
                   </TableCell>
                   <TableCell className="font-medium">
-                     {user.firstName} {user.lastName}
+                     {[user.firstName, user.lastName].filter(Boolean).join(" ") || "—"}
                   </TableCell>
                   {isSuperAdmin && (
                      <TableCell className="text-muted-foreground text-xs">
@@ -181,7 +201,7 @@ export default function UsersPage() {
                         <DropdownMenuItem onClick={() => handleEdit(user)}>
                            Edit Roles
                         </DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => handleDelete(user.id)}>
+                        <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setUserToRemove(user)}>
                            Remove User
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -200,11 +220,29 @@ export default function UsersPage() {
       </Card>
       {editingUser && (
         <EditUserDialog 
+          key={editingUser.id}
           user={editingUser} 
           open={isEditOpen} 
-          onOpenChange={setIsEditOpen} 
+          onOpenChange={handleEditOpenChange} 
         />
       )}
+
+      <AlertDialog open={!!userToRemove} onOpenChange={(open) => !open && setUserToRemove(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove user?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {userToRemove?.email} will lose access immediately and all their sessions will be revoked.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmRemove} className="bg-destructive hover:bg-destructive/90">
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

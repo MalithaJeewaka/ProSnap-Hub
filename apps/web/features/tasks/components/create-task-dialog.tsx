@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
+import { fromDateInputToIso } from '@/lib/dates';
 import { useAuthStore } from '@/store/use-auth-store';
 import { Button } from '@/components/ui/button';
 import {
@@ -102,7 +103,7 @@ export function CreateTaskDialog({ projectId, shootId, trigger }: CreateTaskDial
         priority,
         projectId: selectedProjectId || null,
         shootId: selectedShootId || null,
-        dueDate: dueDate ? new Date(dueDate).toISOString() : null,
+        dueDate: dueDate ? fromDateInputToIso(dueDate) : null,
       });
     },
     onSuccess: () => {

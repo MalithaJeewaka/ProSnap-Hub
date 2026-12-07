@@ -60,9 +60,10 @@ export const clientsApi = {
 
 import { useQuery } from '@tanstack/react-query';
 
-export const useClients = () => {
+export const useClients = (options?: { enabled?: boolean }) => {
   return useQuery({
     queryKey: ['clients'],
     queryFn: clientsApi.getAll,
+    enabled: options?.enabled ?? true,
   });
 };

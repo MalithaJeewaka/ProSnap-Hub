@@ -2,14 +2,30 @@
 
 import { Card, CardContent } from '@/components/ui/card';
 import { AlertCircle, CheckCircle2, Clock, Package } from 'lucide-react';
+import { isSameDay } from 'date-fns';
 
-export function KpiHeader() {
-  // In a real app, these would be fetched via useQuery
+interface KpiHeaderProps {
+  equipment?: any[];
+  assignments?: any[];
+}
+
+export function KpiHeader({ equipment = [], assignments = [] }: KpiHeaderProps) {
+  const now = new Date();
+  const activeAssignments = assignments.filter((a: any) => !a.checkedInAt);
+  const overdueCount = activeAssignments.filter(
+    (a: any) => a.dueAt && new Date(a.dueAt) < now
+  ).length;
+  const dueTodayCount = activeAssignments.filter(
+    (a: any) => a.dueAt && isSameDay(new Date(a.dueAt), now)
+  ).length;
+  const inUseCount = equipment.filter((e: any) => e.status === 'IN_USE').length;
+  const availableCount = equipment.filter((e: any) => e.status === 'AVAILABLE').length;
+
   const kpis = [
-    { label: 'Overdue Items', value: '3', icon: AlertCircle, color: 'text-red-500', bg: 'bg-red-50' },
-    { label: 'Due Today', value: '12', icon: Clock, color: 'text-orange-500', bg: 'bg-orange-50' },
-    { label: 'Active Shoots', value: '8', icon: Package, color: 'text-blue-500', bg: 'bg-blue-50' },
-    { label: 'Available Now', value: '142', icon: CheckCircle2, color: 'text-green-500', bg: 'bg-green-50' },
+    { label: 'Overdue Items', value: String(overdueCount), icon: AlertCircle, color: 'text-red-500', bg: 'bg-red-50' },
+    { label: 'Due Today', value: String(dueTodayCount), icon: Clock, color: 'text-orange-500', bg: 'bg-orange-50' },
+    { label: 'In Use', value: String(inUseCount), icon: Package, color: 'text-blue-500', bg: 'bg-blue-50' },
+    { label: 'Available Now', value: String(availableCount), icon: CheckCircle2, color: 'text-green-500', bg: 'bg-green-50' },
   ];
 
   return (

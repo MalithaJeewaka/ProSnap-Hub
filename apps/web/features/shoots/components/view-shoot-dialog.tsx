@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Separator } from "@/components/ui/separator"
 import { Shoot, useShoot } from "@/features/shoots/api/shoots"
+import { getInitials, formatPersonName } from "@/lib/dates"
 import { PendingShootAssignment } from "./shoot-assignments"
 import { TasksList } from "@/features/tasks/components/tasks-list"
 import { CreateTaskDialog } from "@/features/tasks/components/create-task-dialog"
@@ -105,14 +106,14 @@ export function ViewShootDialog({ shoot: initialShoot, open, onOpenChange, onEdi
                     <p className="text-sm text-muted-foreground italic text-center py-4">No staff assigned.</p>
                 ) : (
                     <div className="space-y-2">
-                        {shoot.assignments.map((assignment: any, index: number) => (
-                            <div key={index} className="flex items-center justify-between p-2 rounded-md bg-muted/50">
+                        {shoot.assignments.map((assignment: any) => (
+                            <div key={assignment.id} className="flex items-center justify-between p-2 rounded-md bg-muted/50">
                                 <div className="flex items-center gap-3">
                                     <Avatar className="h-8 w-8">
-                                        <AvatarFallback>{assignment.user.firstName[0]}{assignment.user.lastName[0]}</AvatarFallback>
+                                        <AvatarFallback>{getInitials(assignment.user?.firstName, assignment.user?.lastName, assignment.user?.email)}</AvatarFallback>
                                     </Avatar>
                                     <div>
-                                        <p className="text-sm font-medium">{assignment.user.firstName} {assignment.user.lastName}</p>
+                                        <p className="text-sm font-medium">{formatPersonName(assignment.user)}</p>
                                         <p className="text-xs text-muted-foreground">{assignment.role}</p>
                                     </div>
                                 </div>

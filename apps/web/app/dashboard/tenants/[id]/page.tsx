@@ -1,7 +1,8 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useParams } from "next/navigation"
+import { toast } from "sonner"
 import { tenantsApi } from "@/features/tenants/api/tenants"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -18,11 +19,24 @@ import { Loader2 } from "lucide-react"
 export default function TenantDetailsPage() {
   const params = useParams()
   const id = params?.id as string
+  const queryClient = useQueryClient()
 
   const { data: tenant, isLoading } = useQuery({
     queryKey: ['tenant', id],
     queryFn: () => tenantsApi.getById(id),
     enabled: !!id,
+  })
+
+  const updateTenantMutation = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => tenantsApi.update(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tenant', id] })
+      queryClient.invalidateQueries({ queryKey: ['tenants'] })
+      toast.success('Tenant updated')
+    },
+    onError: () => {
+      toast.error('Failed to update tenant')
+    },
   })
 
   if (isLoading) {
@@ -58,7 +72,8 @@ export default function TenantDetailsPage() {
                <select 
                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                  defaultValue={tenant.subscriptionPlan}
-                 onChange={(e) => tenantsApi.update(tenant.id, { subscriptionPlan: e.target.value })}
+                 disabled={updateTenantMutation.isPending}
+                 onChange={(e) => updateTenantMutation.mutate({ subscriptionPlan: e.target.value })}
                >
                  <option value="BASIC">Basic (Starter)</option>
                  <option value="PROFESSIONAL">Professional</option>
@@ -74,7 +89,12 @@ export default function TenantDetailsPage() {
                    type="number"
                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                    defaultValue={tenant.maxUsers || 5}
-                   onBlur={(e) => tenantsApi.update(tenant.id, { maxUsers: parseInt(e.target.value) })} 
+                   onBlur={(e) => {
+                     const parsed = Number.parseInt(e.target.value, 10)
+                     if (Number.isFinite(parsed) && parsed > 0 && parsed !== tenant.maxUsers) {
+                       updateTenantMutation.mutate({ maxUsers: parsed })
+                     }
+                   }} 
                  />
                </div>
                <div className="space-y-2">
@@ -82,7 +102,12 @@ export default function TenantDetailsPage() {
                  <input 
                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                    defaultValue={tenant.maxStorage || '100GB'}
-                   onBlur={(e) => tenantsApi.update(tenant.id, { maxStorage: e.target.value })} 
+                   onBlur={(e) => {
+                     const next = e.target.value.trim()
+                     if (next && next !== tenant.maxStorage) {
+                       updateTenantMutation.mutate({ maxStorage: next })
+                     }
+                   }} 
                  />
                </div>
              </div>

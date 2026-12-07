@@ -1,9 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useQueryClient } from "@tanstack/react-query"
+import axios from "axios"
 import { toast } from "sonner"
 import { z } from "zod"
 import { Loader2 } from "lucide-react"
@@ -20,25 +21,15 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
-import { usersApi, User } from "../api/users"
+import { usersApi, ASSIGNABLE_ROLE_OPTIONS, type User } from "../api/users"
 
 const editUserSchema = z.object({
-  firstName: z.string().min(2, "Name must be at least 2 characters"),
-  lastName: z.string().min(2, "Name must be at least 2 characters"),
+  firstName: z.string().trim().min(1, "First name is required"),
+  lastName: z.string().trim().min(1, "Last name is required"),
   roles: z.array(z.string()).min(1, "Select at least one role"),
 })
 
 type EditUserFormValues = z.infer<typeof editUserSchema>
-
-const AVAILABLE_ROLES = [
-  { id: "MANAGER", label: "Manager" },
-  { id: "PHOTOGRAPHER", label: "Photographer" },
-  { id: "CAMERAMAN", label: "Cameraman" },
-  { id: "EDITOR", label: "Editor" },
-  { id: "ACCOUNTANT", label: "Accountant" },
-  { id: "FREELANCER", label: "Freelancer (External)" },
-  { id: "CLIENT", label: "Client" },
-]
 
 interface EditUserDialogProps {
   user: User
@@ -46,36 +37,52 @@ interface EditUserDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
+function toDefaults(user: User): EditUserFormValues {
+  return {
+    firstName: user.firstName ?? "",
+    lastName: user.lastName ?? "",
+    roles: user.roles.filter((r) => r !== "SUPER_ADMIN"),
+  }
+}
+
 export function EditUserDialog({ user, open, onOpenChange }: EditUserDialogProps) {
   const queryClient = useQueryClient()
-  const { register, handleSubmit, formState: { errors, isSubmitting }, setValue, watch } = useForm<EditUserFormValues>({
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+    setValue,
+    watch,
+  } = useForm<EditUserFormValues>({
     resolver: zodResolver(editUserSchema),
-    defaultValues: {
-      firstName: user.firstName,
-      lastName: user.lastName,
-      roles: user.roles,
-    },
+    defaultValues: toDefaults(user),
   })
 
-  // Watch roles for checkbox state
+  // Re-sync form whenever a different user is opened (fixes cross-user overwrite bug)
+  useEffect(() => {
+    if (open) reset(toDefaults(user))
+  }, [user, open, reset])
+
   const selectedRoles = watch("roles") || []
 
   const handleRoleChange = (roleId: string, checked: boolean) => {
-    if (checked) {
-      setValue("roles", [...selectedRoles, roleId])
-    } else {
-      setValue("roles", selectedRoles.filter(id => id !== roleId))
-    }
+    setValue(
+      "roles",
+      checked ? [...selectedRoles, roleId] : selectedRoles.filter((id) => id !== roleId),
+      { shouldValidate: true },
+    )
   }
 
   const onSubmit = async (data: EditUserFormValues) => {
     try {
-      await usersApi.update(user.id, data)
+      await usersApi.update(user.id, { ...data, version: user.version })
       toast.success("User updated successfully")
-      queryClient.invalidateQueries({ queryKey: ['users'] })
+      queryClient.invalidateQueries({ queryKey: ["users"] })
       onOpenChange(false)
     } catch (error) {
-      toast.error("Failed to update user")
+      const msg = axios.isAxiosError(error) ? error.response?.data?.message : null
+      toast.error(typeof msg === "string" ? msg : "Failed to update user")
     }
   }
 
@@ -85,7 +92,7 @@ export function EditUserDialog({ user, open, onOpenChange }: EditUserDialogProps
         <DialogHeader>
           <DialogTitle>Edit User</DialogTitle>
           <DialogDescription>
-            Update details and roles for {user.firstName}.
+            Update details and roles for {user.firstName || user.email}.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -105,12 +112,12 @@ export function EditUserDialog({ user, open, onOpenChange }: EditUserDialogProps
           <div className="space-y-2">
             <Label>Assign Roles</Label>
             <div className="grid grid-cols-2 gap-2 border p-3 rounded-md">
-              {AVAILABLE_ROLES.map((role) => (
+              {ASSIGNABLE_ROLE_OPTIONS.map((role) => (
                 <div key={role.id} className="flex items-center space-x-2">
                   <Checkbox
                     id={`edit-role-${role.id}`}
                     checked={selectedRoles.includes(role.id)}
-                    onCheckedChange={(checked) => handleRoleChange(role.id, checked as boolean)}
+                    onCheckedChange={(checked) => handleRoleChange(role.id, checked === true)}
                   />
                   <Label htmlFor={`edit-role-${role.id}`} className="cursor-pointer text-sm font-normal">
                     {role.label}
