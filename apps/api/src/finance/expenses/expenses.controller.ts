@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Permission } from '@lumi/shared';
 import { RequirePermissions } from '../../auth/guards/permissions.guard';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { CreateExpenseDto, UpdateExpenseDto } from './dto/create-expense.dto';
 import { ExpensesService } from './expenses.service';
@@ -28,8 +29,12 @@ export class ExpensesController {
 
   @Get()
   @RequirePermissions(Permission.FINANCE_VIEW)
-  findAll(@Request() req: AuthenticatedRequest, @Query('projectId') projectId?: string) {
-    return this.expensesService.findAll(req.user.tenantId, projectId);
+  findAll(
+    @Request() req: AuthenticatedRequest,
+    @Query() pagination: PaginationQueryDto,
+    @Query('projectId') projectId?: string,
+  ) {
+    return this.expensesService.findAll(req.user.tenantId, projectId, pagination);
   }
 
   @Get(':id')

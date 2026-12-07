@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Permission } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateTaskDto, UpdateTaskDto } from './dto/create-task.dto';
 import { TasksService } from './tasks.service';
@@ -29,13 +30,18 @@ export class TasksController {
   @Get()
   @RequirePermissions(Permission.TASKS_VIEW)
   findAll(
+    @Query() pagination: PaginationQueryDto,
     @Query('projectId') projectId: string | undefined,
     @Query('shootId') shootId: string | undefined,
     @Query('assigneeId') assigneeId: string | undefined,
     @Query('status') status: string | undefined,
     @Request() req: AuthenticatedRequest,
   ) {
-    return this.tasksService.findAll(req.user, { projectId, shootId, assigneeId, status });
+    return this.tasksService.findAll(
+      req.user,
+      { projectId, shootId, assigneeId, status },
+      pagination,
+    );
   }
 
   @Patch(':id')

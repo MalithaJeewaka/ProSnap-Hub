@@ -7,10 +7,12 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Request,
 } from '@nestjs/common';
 import { Permission, Role } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { ClientsService } from './clients.service';
 import { CreateClientDto } from './dto/create-client.dto';
@@ -29,11 +31,11 @@ export class ClientsController {
 
   @Get()
   @RequirePermissions(Permission.CLIENTS_VIEW)
-  findAll(@Request() req: AuthenticatedRequest) {
+  findAll(@Request() req: AuthenticatedRequest, @Query() pagination: PaginationQueryDto) {
     if (req.user.roles.includes(Role.SUPER_ADMIN)) {
-      return this.clientsService.findAllGlobal();
+      return this.clientsService.findAllGlobal(pagination);
     }
-    return this.clientsService.findAll(req.user.tenantId);
+    return this.clientsService.findAll(req.user.tenantId, pagination);
   }
 
   @Get(':id')

@@ -1,10 +1,11 @@
 import { PrismaClient } from '@prisma/client';
+import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  const tenantId = '11111111-1111-4111-a111-111111111111'; // Valid UUID v4
-  
+  const tenantId = '11111111-1111-4111-a111-111111111111';
+
   const tenant = await prisma.tenant.upsert({
     where: { id: tenantId },
     update: {},
@@ -16,29 +17,36 @@ async function main() {
       subscriptionPlan: 'PROFESSIONAL',
     },
   });
-  // Create Super Admin
-  const superAdminEmail = 'superadmin@lumi.com';
-  const superAdminPassword = await import('argon2').then(a => a.hash('supersecret123!'));
 
-  const superAdmin = await prisma.user.upsert({
+  const superAdminEmail = process.env.SEED_SUPERADMIN_EMAIL || 'superadmin@lumi.com';
+  const rawPass = process.env.SEED_SUPERADMIN_PASSWORD || 'supersecret123!';
+  const superAdminPassword = await argon2.hash(rawPass);
+
+  const existingSuperAdmin = await prisma.user.findFirst({
     where: {
-      tenantId_email: {
-        tenantId: tenant.id, // Linked to Demo Studio for now (or could be separate System Tenant)
-        email: superAdminEmail,
-      }
-    },
-    update: {
-      roles: ['SUPER_ADMIN'],
-    },
-    create: {
-      email: superAdminEmail,
-      passwordHash: superAdminPassword,
-      firstName: 'Super',
-      lastName: 'Admin',
-      roles: ['SUPER_ADMIN'],
       tenantId: tenant.id,
+      email: { equals: superAdminEmail, mode: 'insensitive' },
+      deletedAt: null,
     },
   });
+
+  const superAdmin = existingSuperAdmin
+    ? await prisma.user.update({
+        where: { id: existingSuperAdmin.id },
+        data: { roles: ['SUPER_ADMIN'] },
+        select: { id: true, email: true, roles: true, tenantId: true },
+      })
+    : await prisma.user.create({
+        data: {
+          email: superAdminEmail,
+          passwordHash: superAdminPassword,
+          firstName: 'Super',
+          lastName: 'Admin',
+          roles: ['SUPER_ADMIN'],
+          tenantId: tenant.id,
+        },
+        select: { id: true, email: true, roles: true, tenantId: true },
+      });
 
   console.log({ tenant, superAdmin });
 }

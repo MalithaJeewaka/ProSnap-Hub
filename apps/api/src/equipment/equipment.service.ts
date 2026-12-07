@@ -5,6 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EquipmentStatus, Prisma } from '@prisma/client';
+import {
+  assertOptimisticVersion,
+  formatMaybePaginated,
+  ListQueryOptions,
+  resolvePaginationParams,
+} from '../common/utils/pagination.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { SAFE_USER_SELECT } from '../users/users.service';
 import { CreateEquipmentDto, ReportMaintenanceDto } from './dto/create-equipment.dto';
@@ -66,21 +72,40 @@ export class EquipmentService {
     });
   }
 
-  async findAll(tenantId: string) {
-    return this.prisma.equipment.findMany({
-      where: { tenantId },
-      include: {
-        category: true,
-        assignments: {
-          where: { checkedInAt: null, deletedAt: null },
-          include: {
-            shoot: true,
-            user: { select: SAFE_USER_SELECT },
+  async findAll(tenantId: string, query?: ListQueryOptions) {
+    const pagination = resolvePaginationParams(query);
+    const where: Prisma.EquipmentWhereInput = { tenantId };
+
+    if (pagination.search) {
+      where.OR = [
+        { name: { contains: pagination.search, mode: 'insensitive' } },
+        { brand: { contains: pagination.search, mode: 'insensitive' } },
+        { model: { contains: pagination.search, mode: 'insensitive' } },
+        { serialNumber: { contains: pagination.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.equipment.findMany({
+        where,
+        include: {
+          category: true,
+          assignments: {
+            where: { checkedInAt: null, deletedAt: null },
+            include: {
+              shoot: true,
+              user: { select: SAFE_USER_SELECT },
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+      pagination.isPaginated ? this.prisma.equipment.count({ where }) : Promise.resolve(0),
+    ]);
+
+    return formatMaybePaginated(items, total, pagination);
   }
 
   async findOne(id: string, tenantId: string) {
@@ -108,12 +133,14 @@ export class EquipmentService {
   }
 
   async update(id: string, updateDto: UpdateEquipmentDto, tenantId: string) {
-    await this.findOne(id, tenantId);
+    const existing = await this.findOne(id, tenantId);
+    assertOptimisticVersion(existing.version, updateDto.version, 'Equipment');
+
     if (updateDto.categoryId) {
       await this.assertCategoryOwnership(updateDto.categoryId, tenantId);
     }
 
-    const { purchaseDate, ...rest } = updateDto;
+    const { purchaseDate, version: _ignoredVersion, ...rest } = updateDto;
 
     return this.prisma.equipment.update({
       where: { id },
@@ -122,6 +149,7 @@ export class EquipmentService {
         ...(purchaseDate !== undefined
           ? { purchaseDate: purchaseDate ? new Date(purchaseDate) : null }
           : {}),
+        version: { increment: 1 },
       },
     });
   }
@@ -271,6 +299,7 @@ export class EquipmentService {
       where: { equipmentId },
       include: { reportedByUser: { select: SAFE_USER_SELECT } },
       orderBy: { createdAt: 'desc' },
+      take: 100,
     });
   }
 

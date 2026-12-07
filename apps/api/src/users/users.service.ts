@@ -8,6 +8,12 @@ import {
 import { Prisma, Role as PrismaRole, User } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { AuthUser, Role, TENANT_ASSIGNABLE_ROLES } from '@lumi/shared';
+import {
+  assertOptimisticVersion,
+  formatMaybePaginated,
+  ListQueryOptions,
+  resolvePaginationParams,
+} from '../common/utils/pagination.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -19,6 +25,7 @@ export const SAFE_USER_SELECT = {
   lastName: true,
   roles: true,
   tenantId: true,
+  version: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.UserSelect;
@@ -42,20 +49,12 @@ export class UsersService {
 
   async findOne(email: string, tenantId?: string): Promise<(User & { tenant: unknown }) | null> {
     const normalizedEmail = email.trim().toLowerCase();
-    if (tenantId) {
-      return this.prisma.user.findUnique({
-        where: {
-          tenantId_email: {
-            tenantId,
-            email: normalizedEmail,
-          },
-        },
-        include: { tenant: true },
-      });
-    }
-
     return this.prisma.user.findFirst({
-      where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
+      where: {
+        email: { equals: normalizedEmail, mode: 'insensitive' },
+        deletedAt: null,
+        ...(tenantId ? { tenantId } : {}),
+      },
       include: { tenant: true },
     });
   }
@@ -102,27 +101,64 @@ export class UsersService {
     });
   }
 
-  async findAllByTenant(tenantId: string) {
-    return this.prisma.user.findMany({
-      where: { tenantId },
-      select: SAFE_USER_SELECT,
-      orderBy: { createdAt: 'desc' },
-    });
+  async findAllByTenant(tenantId: string, query?: ListQueryOptions) {
+    const pagination = resolvePaginationParams(query);
+    const where: Prisma.UserWhereInput = { tenantId };
+
+    if (pagination.search) {
+      where.OR = [
+        { email: { contains: pagination.search, mode: 'insensitive' } },
+        { firstName: { contains: pagination.search, mode: 'insensitive' } },
+        { lastName: { contains: pagination.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: SAFE_USER_SELECT,
+        orderBy: { createdAt: 'desc' },
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+      pagination.isPaginated ? this.prisma.user.count({ where }) : Promise.resolve(0),
+    ]);
+
+    return formatMaybePaginated(items, total, pagination);
   }
 
-  async findAllGlobal() {
-    return this.prisma.user.findMany({
-      select: {
-        ...SAFE_USER_SELECT,
-        tenant: {
-          select: {
-            name: true,
-            slug: true,
+  async findAllGlobal(query?: ListQueryOptions) {
+    const pagination = resolvePaginationParams(query);
+    const where: Prisma.UserWhereInput = {};
+
+    if (pagination.search) {
+      where.OR = [
+        { email: { contains: pagination.search, mode: 'insensitive' } },
+        { firstName: { contains: pagination.search, mode: 'insensitive' } },
+        { lastName: { contains: pagination.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          ...SAFE_USER_SELECT,
+          tenant: {
+            select: {
+              name: true,
+              slug: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+      pagination.isPaginated ? this.prisma.user.count({ where }) : Promise.resolve(0),
+    ]);
+
+    return formatMaybePaginated(items, total, pagination);
   }
 
   async updateForTenant(id: string, dto: UpdateUserDto, actor: AuthUser) {
@@ -134,6 +170,8 @@ export class UsersService {
     if (!target) {
       throw new NotFoundException('User not found');
     }
+
+    assertOptimisticVersion(target.version, dto.version, 'User');
 
     if (
       target.roles.includes(PrismaRole.OWNER) &&
@@ -148,7 +186,9 @@ export class UsersService {
     }
 
     const safeRoles = this.assertAssignableRoles(dto.roles, actor);
-    const updateData: Prisma.UserUpdateInput = {};
+    const updateData: Prisma.UserUpdateInput = {
+      version: { increment: 1 },
+    };
 
     if (dto.firstName !== undefined) updateData.firstName = dto.firstName.trim();
     if (dto.lastName !== undefined) updateData.lastName = dto.lastName.trim();

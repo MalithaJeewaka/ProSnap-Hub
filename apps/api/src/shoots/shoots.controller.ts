@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Permission } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { AssignUserDto } from './dto/assign-user.dto';
 import { CreateShootDto } from './dto/create-shoot.dto';
@@ -42,11 +43,11 @@ export class ShootsController {
   @RequirePermissions(Permission.SHOOTS_VIEW)
   findAll(
     @Request() req: AuthenticatedRequest,
+    @Query() pagination: PaginationQueryDto,
     @Query('projectId') projectId?: string,
     @Query('scope') scope?: 'upcoming' | 'all',
-    @Query('limit') limit?: number,
   ) {
-    return this.shootsService.findAll(req.user.tenantId, projectId, scope, limit);
+    return this.shootsService.findAll(req.user.tenantId, projectId, scope, pagination);
   }
 
   @Get(':id')

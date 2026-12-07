@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { assertOptimisticVersion } from '../common/utils/pagination.util';
+import { PrismaService } from '../prisma/prisma.service';
 import { CreateEquipmentCategoryDto } from './dto/create-equipment-category.dto';
 import { UpdateEquipmentCategoryDto } from './dto/update-equipment-category.dto';
-import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class EquipmentCategoriesService {
@@ -20,9 +21,10 @@ export class EquipmentCategoriesService {
     return this.prisma.equipmentCategory.findMany({
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
+      take: 100,
       include: {
         _count: {
-          select: { equipment: true },
+          select: { equipment: { where: { deletedAt: null } } },
         },
       },
     });
@@ -32,7 +34,7 @@ export class EquipmentCategoriesService {
     const category = await this.prisma.equipmentCategory.findFirst({
       where: { id, tenantId },
       include: {
-        equipment: true,
+        equipment: { where: { deletedAt: null } },
       },
     });
 
@@ -44,11 +46,17 @@ export class EquipmentCategoriesService {
   }
 
   async update(id: string, updateDto: UpdateEquipmentCategoryDto, tenantId: string) {
-    await this.findOne(id, tenantId); // Ensure existence and ownership
+    const existing = await this.findOne(id, tenantId);
+    assertOptimisticVersion(existing.version, updateDto.version, 'EquipmentCategory');
+
+    const { version: _ignoredVersion, ...rest } = updateDto;
 
     return this.prisma.equipmentCategory.update({
       where: { id },
-      data: updateDto,
+      data: {
+        ...rest,
+        version: { increment: 1 },
+      },
     });
   }
 

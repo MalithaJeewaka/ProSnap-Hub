@@ -5,6 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import {
+  assertOptimisticVersion,
+  formatMaybePaginated,
+  ListQueryOptions,
+  resolvePaginationParams,
+} from '../common/utils/pagination.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { SAFE_USER_SELECT } from '../users/users.service';
 import { AssignUserDto } from './dto/assign-user.dto';
@@ -163,14 +169,23 @@ export class ShootsService {
     tenantId: string,
     projectId?: string,
     scope?: 'upcoming' | 'all',
-    limit?: number,
+    query?: ListQueryOptions,
   ) {
+    const pagination = resolvePaginationParams(query);
     const where: Prisma.ShootWhereInput = {
       project: {
         tenantId,
+        deletedAt: null,
         ...(projectId ? { id: projectId } : {}),
       },
     };
+
+    if (pagination.search) {
+      where.OR = [
+        { title: { contains: pagination.search, mode: 'insensitive' } },
+        { location: { contains: pagination.search, mode: 'insensitive' } },
+      ];
+    }
 
     let orderBy: Prisma.ShootOrderByWithRelationInput = { startsAt: 'desc' };
 
@@ -179,24 +194,28 @@ export class ShootsService {
       orderBy = { startsAt: 'asc' };
     }
 
-    const safeLimit = limit ? Math.min(Math.max(1, Number(limit)), 200) : undefined;
-
-    return this.prisma.shoot.findMany({
-      where,
-      orderBy,
-      take: safeLimit,
-      include: {
-        project: { select: { id: true, title: true } },
-        assignments: {
-          where: { deletedAt: null },
-          include: {
-            user: {
-              select: { id: true, firstName: true, lastName: true, email: true },
+    const [items, total] = await Promise.all([
+      this.prisma.shoot.findMany({
+        where,
+        orderBy,
+        skip: pagination.skip,
+        take: pagination.take,
+        include: {
+          project: { select: { id: true, title: true } },
+          assignments: {
+            where: { deletedAt: null },
+            include: {
+              user: {
+                select: { id: true, firstName: true, lastName: true, email: true },
+              },
             },
           },
         },
-      },
-    });
+      }),
+      pagination.isPaginated ? this.prisma.shoot.count({ where }) : Promise.resolve(0),
+    ]);
+
+    return formatMaybePaginated(items, total, pagination);
   }
 
   async findOne(id: string, tenantId: string) {
@@ -228,6 +247,7 @@ export class ShootsService {
 
   async update(id: string, tenantId: string, updateShootDto: UpdateShootDto) {
     const existing = await this.findOne(id, tenantId);
+    assertOptimisticVersion(existing.version, updateShootDto.version, 'Shoot');
 
     if (updateShootDto.projectId && updateShootDto.projectId !== existing.projectId) {
       await this.assertProjectOwnership(updateShootDto.projectId, tenantId);
@@ -237,8 +257,12 @@ export class ShootsService {
     const nextEndsAtStr = updateShootDto.endsAt ?? existing.endsAt.toISOString();
     const { start, end } = this.parseValidDateRange(nextStartsAtStr, nextEndsAtStr);
 
-    const { assignments: _ignoredAssignments, checklists: _ignoredChecklists, ...rest } =
-      updateShootDto;
+    const {
+      assignments: _ignoredAssignments,
+      checklists: _ignoredChecklists,
+      version: _ignoredVersion,
+      ...rest
+    } = updateShootDto;
 
     return this.prisma.shoot.update({
       where: { id },
@@ -246,6 +270,7 @@ export class ShootsService {
         ...rest,
         startsAt: updateShootDto.startsAt ? start : undefined,
         endsAt: updateShootDto.endsAt ? end : undefined,
+        version: { increment: 1 },
       },
     });
   }

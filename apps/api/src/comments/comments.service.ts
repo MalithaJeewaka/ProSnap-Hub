@@ -117,6 +117,7 @@ export class CommentsService {
         },
       },
       orderBy: { createdAt: 'asc' },
+      take: 200,
     });
   }
 

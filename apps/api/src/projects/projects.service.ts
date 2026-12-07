@@ -1,4 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  assertOptimisticVersion,
+  formatMaybePaginated,
+  ListQueryOptions,
+  resolvePaginationParams,
+} from '../common/utils/pagination.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
@@ -33,15 +40,34 @@ export class ProjectsService {
     });
   }
 
-  async findAll(tenantId: string) {
-    return this.prisma.project.findMany({
-      where: { tenantId },
-      include: {
-        client: { select: { id: true, firstName: true, lastName: true, email: true } },
-        _count: { select: { shoots: true } },
-      },
-      orderBy: { updatedAt: 'desc' },
-    });
+  async findAll(tenantId: string, query?: ListQueryOptions) {
+    const pagination = resolvePaginationParams(query);
+    const where: Prisma.ProjectWhereInput = { tenantId };
+
+    if (pagination.search) {
+      where.OR = [
+        { title: { contains: pagination.search, mode: 'insensitive' } },
+        { description: { contains: pagination.search, mode: 'insensitive' } },
+        { client: { firstName: { contains: pagination.search, mode: 'insensitive' } } },
+        { client: { lastName: { contains: pagination.search, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.project.findMany({
+        where,
+        include: {
+          client: { select: { id: true, firstName: true, lastName: true, email: true } },
+          _count: { select: { shoots: { where: { deletedAt: null } } } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+      pagination.isPaginated ? this.prisma.project.count({ where }) : Promise.resolve(0),
+    ]);
+
+    return formatMaybePaginated(items, total, pagination);
   }
 
   async findOne(id: string, tenantId: string) {
@@ -80,12 +106,14 @@ export class ProjectsService {
   }
 
   async update(id: string, updateProjectDto: UpdateProjectDto, tenantId: string) {
-    await this.findOne(id, tenantId);
+    const existing = await this.findOne(id, tenantId);
+    assertOptimisticVersion(existing.version, updateProjectDto.version, 'Project');
+
     if (updateProjectDto.clientId) {
       await this.assertClientOwnership(updateProjectDto.clientId, tenantId);
     }
 
-    const { startDate, endDate, ...rest } = updateProjectDto;
+    const { startDate, endDate, version: _ignoredVersion, ...rest } = updateProjectDto;
 
     return this.prisma.project.update({
       where: { id },
@@ -93,6 +121,7 @@ export class ProjectsService {
         ...rest,
         ...(startDate !== undefined ? { startDate: startDate ? new Date(startDate) : null } : {}),
         ...(endDate !== undefined ? { endDate: endDate ? new Date(endDate) : null } : {}),
+        version: { increment: 1 },
       },
       include: { client: true },
     });

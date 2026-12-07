@@ -1,52 +1,67 @@
 import { Injectable } from '@nestjs/common';
+import { FinanceStats, InvoiceStatus } from '@lumi/shared';
 import { PrismaService } from '../../prisma/prisma.service';
+import { toMoney, ZERO_DECIMAL } from '../decimal.util';
 
 @Injectable()
 export class FinanceStatsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getStats(tenantId: string, projectId?: string) {
-    // 1. Total Revenue: Sum of all payments
-    // Using simple aggregations. In large scale, this should be cached or materialized.
-    const revenueAgg = await this.prisma.payment.aggregate({
-        where: { tenantId },
-        _sum: { amount: true }
-    });
-    const totalRevenue = Number(revenueAgg._sum.amount || 0);
+  async getStats(tenantId: string, projectId?: string): Promise<FinanceStats> {
+    const now = new Date();
 
-    // 2. Total Expenses
-    const expensesAgg = await this.prisma.expense.aggregate({
-        where: { tenantId, projectId }, // If project filtering is needed
-        _sum: { amount: true }
-    });
-    const totalExpenses = Number(expensesAgg._sum.amount || 0);
-
-    // 3. Outstanding (Unpaid Invoices)
-    // Invoices that are not PAID and not DRAFT (Drafts technically not owed yet?) -> Usually confirmed invoices.
-    // Let's assume all invoices except DRAFT contribute to potential revenue.
-    // Or just all invoices where balanceDue > 0.
-    const invoices = await this.prisma.invoice.findMany({
-        where: { 
-            tenantId,
-            status: { not: 'PAID' }, // Optimization
-            // status: { not: 'DRAFT' } // Optional: exclude drafts? usually yes.
+    const [revenueAgg, expensesAgg, outstandingAgg, overdueCount] = await Promise.all([
+      this.prisma.payment.aggregate({
+        where: {
+          tenantId,
+          deletedAt: null,
+          invoice: {
+            deletedAt: null,
+            status: { not: InvoiceStatus.VOID },
+            ...(projectId ? { projectId } : {}),
+          },
         },
-        select: { balanceDue: true, status: true }
-    });
-    
-    // Filter out DRAFTs if needed, or if business logic says Drafts don't count towards AR (Accounts Receivable)
-    const outstanding = invoices
-        .filter(i => i.status !== 'DRAFT')
-        .reduce((sum, i) => sum + Number(i.balanceDue), 0);
+        _sum: { amount: true },
+      }),
+      this.prisma.expense.aggregate({
+        where: {
+          tenantId,
+          deletedAt: null,
+          ...(projectId ? { projectId } : {}),
+        },
+        _sum: { amount: true },
+      }),
+      this.prisma.invoice.aggregate({
+        where: {
+          tenantId,
+          deletedAt: null,
+          status: { notIn: [InvoiceStatus.DRAFT, InvoiceStatus.PAID, InvoiceStatus.VOID] },
+          ...(projectId ? { projectId } : {}),
+        },
+        _sum: { balanceDue: true },
+      }),
+      this.prisma.invoice.count({
+        where: {
+          tenantId,
+          deletedAt: null,
+          status: { notIn: [InvoiceStatus.DRAFT, InvoiceStatus.PAID, InvoiceStatus.VOID] },
+          dueDate: { lt: now },
+          ...(projectId ? { projectId } : {}),
+        },
+      }),
+    ]);
 
-    // 4. Net Profit
-    const netProfit = totalRevenue - totalExpenses;
+    const totalRevenueDec = toMoney(revenueAgg._sum.amount ?? ZERO_DECIMAL);
+    const totalExpensesDec = toMoney(expensesAgg._sum.amount ?? ZERO_DECIMAL);
+    const netProfitDec = toMoney(totalRevenueDec.minus(totalExpensesDec));
+    const outstandingDec = toMoney(outstandingAgg._sum.balanceDue ?? ZERO_DECIMAL);
 
     return {
-        totalRevenue,
-        totalExpenses,
-        netProfit,
-        outstanding
+      totalRevenue: Number(totalRevenueDec.toFixed(2)),
+      totalExpenses: Number(totalExpensesDec.toFixed(2)),
+      netProfit: Number(netProfitDec.toFixed(2)),
+      outstanding: Number(outstandingDec.toFixed(2)),
+      overdueCount,
     };
   }
 }

@@ -1,11 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // Internal Use Only (triggered by other services)
   async create(data: {
     userId: string;
     type: string;
@@ -19,35 +18,35 @@ export class NotificationsService {
     });
   }
 
-  // Get User's Notifications
   async findAll(userId: string) {
     return this.prisma.notification.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
-      take: 20, // Limit to last 20
+      take: 30,
     });
-  }
-  
-  // Get Unread Count
-  async getUnreadCount(userId: string) {
-      return this.prisma.notification.count({
-          where: { userId, isRead: false }
-      });
   }
 
-  // Mark as Read
-  async markAsRead(id: string, userId: string) {
-    return this.prisma.notification.update({
-      where: { id, userId }, // Security: Ensure ownership
-      data: { isRead: true },
+  async getUnreadCount(userId: string) {
+    return this.prisma.notification.count({
+      where: { userId, isRead: false },
     });
   }
-  
-  // Mark All as Read
+
+  async markAsRead(id: string, userId: string) {
+    const updated = await this.prisma.notification.updateMany({
+      where: { id, userId },
+      data: { isRead: true },
+    });
+    if (updated.count === 0) {
+      throw new NotFoundException('Notification not found');
+    }
+    return { success: true, id };
+  }
+
   async markAllAsRead(userId: string) {
-      return this.prisma.notification.updateMany({
-          where: { userId, isRead: false },
-          data: { isRead: true }
-      });
+    return this.prisma.notification.updateMany({
+      where: { userId, isRead: false },
+      data: { isRead: true },
+    });
   }
 }

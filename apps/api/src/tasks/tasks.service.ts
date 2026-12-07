@@ -1,6 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { TaskStatus } from '@lumi/shared';
+import {
+  formatMaybePaginated,
+  ListQueryOptions,
+  resolvePaginationParams,
+} from '../common/utils/pagination.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTaskDto, UpdateTaskDto } from './dto/create-task.dto';
@@ -90,7 +95,9 @@ export class TasksService {
       assigneeId?: string;
       status?: string;
     },
+    listOptions?: ListQueryOptions,
   ) {
+    const pagination = resolvePaginationParams(listOptions);
     const where: Prisma.TaskWhereInput = { tenantId: user.tenantId };
 
     if (query.projectId) where.projectId = query.projectId;
@@ -99,15 +106,28 @@ export class TasksService {
     else if (query.assigneeId) where.assigneeId = query.assigneeId;
 
     if (query.status) where.status = query.status;
+    if (pagination.search) {
+      where.OR = [
+        { title: { contains: pagination.search, mode: 'insensitive' } },
+        { description: { contains: pagination.search, mode: 'insensitive' } },
+      ];
+    }
 
-    return this.prisma.task.findMany({
-      where,
-      include: {
-        assignee: { select: { id: true, firstName: true, lastName: true, email: true } },
-        project: { select: { id: true, title: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [items, total] = await Promise.all([
+      this.prisma.task.findMany({
+        where,
+        include: {
+          assignee: { select: { id: true, firstName: true, lastName: true, email: true } },
+          project: { select: { id: true, title: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+      pagination.isPaginated ? this.prisma.task.count({ where }) : Promise.resolve(0),
+    ]);
+
+    return formatMaybePaginated(items, total, pagination);
   }
 
   async update(id: string, updateDto: UpdateTaskDto, user: { id: string; tenantId: string }) {

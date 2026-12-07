@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EquipmentStatus } from '@prisma/client';
+import { assertOptimisticVersion } from '../common/utils/pagination.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEquipmentKitDto } from './dto/create-equipment-kit.dto';
 import { UpdateEquipmentKitDto } from './dto/update-equipment-kit.dto';
@@ -85,8 +86,10 @@ export class EquipmentKitsService {
   async findAll(tenantId: string) {
     return this.prisma.equipmentKit.findMany({
       where: { tenantId, deletedAt: null },
+      take: 100,
       include: {
         items: {
+          where: { equipment: { deletedAt: null } },
           include: { equipment: true },
         },
       },
@@ -99,6 +102,7 @@ export class EquipmentKitsService {
       where: { id, tenantId, deletedAt: null },
       include: {
         items: {
+          where: { equipment: { deletedAt: null } },
           include: { equipment: true },
         },
       },
@@ -112,14 +116,18 @@ export class EquipmentKitsService {
   }
 
   async update(id: string, updateDto: UpdateEquipmentKitDto, tenantId: string) {
-    await this.findOne(id, tenantId);
-    const { equipmentIds, ...data } = updateDto;
+    const existing = await this.findOne(id, tenantId);
+    assertOptimisticVersion(existing.version, updateDto.version, 'EquipmentKit');
+    const { equipmentIds, version: _ignoredVersion, ...data } = updateDto;
     await this.assertEquipmentIdsBelongToTenant(equipmentIds, tenantId);
 
     return this.prisma.$transaction(async (tx) => {
       await tx.equipmentKit.update({
         where: { id },
-        data,
+        data: {
+          ...data,
+          version: { increment: 1 },
+        },
       });
 
       if (equipmentIds) {

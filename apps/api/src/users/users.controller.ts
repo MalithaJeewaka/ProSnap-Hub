@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Request,
   forwardRef,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import { Permission, Role } from '@lumi/shared';
 import { AuthService } from '../auth/auth.service';
 import { InviteStaffDto } from '../auth/dto/invite-staff.dto';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -47,11 +49,11 @@ export class UsersController {
 
   @Get()
   @RequirePermissions(Permission.USERS_VIEW)
-  findAll(@Request() req: AuthenticatedRequest) {
+  findAll(@Request() req: AuthenticatedRequest, @Query() pagination: PaginationQueryDto) {
     if (req.user.roles.includes(Role.SUPER_ADMIN)) {
-      return this.usersService.findAllGlobal();
+      return this.usersService.findAllGlobal(pagination);
     }
-    return this.usersService.findAllByTenant(req.user.tenantId);
+    return this.usersService.findAllByTenant(req.user.tenantId, pagination);
   }
 
   @Patch(':id')

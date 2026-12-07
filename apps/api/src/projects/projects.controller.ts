@@ -7,10 +7,12 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Request,
 } from '@nestjs/common';
 import { Permission } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
@@ -28,8 +30,8 @@ export class ProjectsController {
 
   @Get()
   @RequirePermissions(Permission.PROJECTS_VIEW)
-  findAll(@Request() req: AuthenticatedRequest) {
-    return this.projectsService.findAll(req.user.tenantId);
+  findAll(@Request() req: AuthenticatedRequest, @Query() pagination: PaginationQueryDto) {
+    return this.projectsService.findAll(req.user.tenantId, pagination);
   }
 
   @Get(':id')

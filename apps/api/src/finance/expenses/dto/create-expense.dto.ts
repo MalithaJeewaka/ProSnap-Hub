@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import {
   IsDateString,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsPositive,
@@ -10,6 +11,7 @@ import {
   IsUUID,
   IsUrl,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { ExpenseCategory } from '@lumi/shared';
 
@@ -43,4 +45,9 @@ export class CreateExpenseDto {
   receiptUrl?: string;
 }
 
-export class UpdateExpenseDto extends PartialType(CreateExpenseDto) {}
+export class UpdateExpenseDto extends PartialType(CreateExpenseDto) {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  version?: number;
+}

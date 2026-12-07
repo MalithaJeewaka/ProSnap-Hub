@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Permission } from '@lumi/shared';
 import { RequirePermissions } from '../../auth/guards/permissions.guard';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
@@ -31,16 +32,29 @@ export class InvoicesController {
   @RequirePermissions(Permission.FINANCE_VIEW)
   findAll(
     @Request() req: AuthenticatedRequest,
+    @Query() pagination: PaginationQueryDto,
     @Query('projectId') projectId?: string,
     @Query('status') status?: string,
   ) {
-    return this.invoicesService.findAll(req.user.tenantId, projectId, status);
+    return this.invoicesService.findAll(req.user.tenantId, projectId, status, pagination);
   }
 
   @Get(':id')
   @RequirePermissions(Permission.FINANCE_VIEW)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.invoicesService.findOne(id, req.user.tenantId);
+  }
+
+  @Patch(':id/send')
+  @RequirePermissions(Permission.FINANCE_MANAGE)
+  sendInvoice(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.invoicesService.sendInvoice(id, req.user.tenantId);
+  }
+
+  @Patch(':id/void')
+  @RequirePermissions(Permission.FINANCE_MANAGE)
+  voidInvoice(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.invoicesService.voidInvoice(id, req.user.tenantId);
   }
 
   @Patch(':id')

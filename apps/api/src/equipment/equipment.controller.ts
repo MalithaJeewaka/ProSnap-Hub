@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Permission } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import {
   CheckInEquipmentDto,
@@ -44,8 +45,8 @@ export class EquipmentController {
 
   @Get()
   @RequirePermissions(Permission.EQUIPMENT_VIEW)
-  findAll(@Request() req: AuthenticatedRequest) {
-    return this.equipmentService.findAll(req.user.tenantId);
+  findAll(@Request() req: AuthenticatedRequest, @Query() pagination: PaginationQueryDto) {
+    return this.equipmentService.findAll(req.user.tenantId, pagination);
   }
 
   @Get(':id')

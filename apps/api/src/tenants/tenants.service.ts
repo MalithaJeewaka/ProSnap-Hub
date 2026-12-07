@@ -1,7 +1,13 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Plan, Role } from '@prisma/client';
+import { Plan, Prisma, Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PLAN_LIMITS } from '../auth/plans';
+import {
+  assertOptimisticVersion,
+  formatMaybePaginated,
+  ListQueryOptions,
+  resolvePaginationParams,
+} from '../common/utils/pagination.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
@@ -67,10 +73,28 @@ export class TenantsService {
     );
   }
 
-  async findAll() {
-    return this.prisma.tenant.findMany({
-      orderBy: { createdAt: 'desc' },
-    });
+  async findAll(query?: ListQueryOptions) {
+    const pagination = resolvePaginationParams(query);
+    const where: Prisma.TenantWhereInput = {};
+
+    if (pagination.search) {
+      where.OR = [
+        { name: { contains: pagination.search, mode: 'insensitive' } },
+        { slug: { contains: pagination.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.tenant.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+      pagination.isPaginated ? this.prisma.tenant.count({ where }) : Promise.resolve(0),
+    ]);
+
+    return formatMaybePaginated(items, total, pagination);
   }
 
   async findOne(id: string) {
@@ -97,10 +121,16 @@ export class TenantsService {
   }
 
   async update(id: string, updateTenantDto: UpdateTenantDto) {
-    await this.findOne(id);
+    const existing = await this.findOne(id);
+    assertOptimisticVersion(existing.version, updateTenantDto.version, 'Tenant');
+
+    const { version: _ignoredVersion, ...rest } = updateTenantDto;
     return this.prisma.tenant.update({
       where: { id },
-      data: updateTenantDto,
+      data: {
+        ...rest,
+        version: { increment: 1 },
+      },
     });
   }
 }
