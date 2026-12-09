@@ -9,6 +9,8 @@ export const clientSchema = z.object({
   phone: z.string().optional(),
   type: z.enum(['WEDDING', 'CORPORATE', 'PORTRAIT', 'COMMERCIAL', 'OTHER']),
   status: z.enum(['LEAD', 'ACTIVE', 'COMPLETED', 'ARCHIVED']),
+  leadSource: z.string().optional().nullable(),
+  address: z.string().optional().nullable(),
   tags: z.array(z.string()),
   gdprConsent: z.boolean(),
   createdAt: z.string(),
@@ -25,11 +27,47 @@ export const createClientSchema = clientSchema.pick({
   gdprConsent: true,
 });
 
+export interface ClientContact {
+  id: string;
+  clientId: string;
+  name: string;
+  role?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  isPrimary: boolean;
+}
+
 export type Client = z.infer<typeof clientSchema> & { 
   tenant?: { name: string; slug: string };
   notes?: any[];
+  contacts?: ClientContact[];
+  activeProjectsCount?: number;
+  totalProjectsCount?: number;
+  nextShootDate?: string | null;
+  lifetimeValue?: number;
+  balanceDue?: number;
+  overdueAmount?: number;
 };
 export type CreateClientDto = z.infer<typeof createClientSchema>;
+
+export interface ClientOverviewResponse {
+  client: Client & {
+    projects: any[];
+    invoices: any[];
+    contacts: ClientContact[];
+    notes: any[];
+  };
+  summary: {
+    totalBilled: number;
+    totalPaid: number;
+    balanceDue: number;
+    overdueAmount: number;
+    nextShootDate: string | null;
+  };
+  upcomingShoots: any[];
+  payments: any[];
+  milestones: { id: string; type: string; title: string; timestamp: string }[];
+}
 
 export const clientsApi = {
   getAll: async () => {
@@ -38,6 +76,18 @@ export const clientsApi = {
   },
   getById: async (id: string) => {
     const response = await api.get<Client & { notes: any[] }>(`/clients/${id}`);
+    return response.data;
+  },
+  getOverview: async (id: string) => {
+    const response = await api.get<ClientOverviewResponse>(`/clients/${id}/overview`);
+    return response.data;
+  },
+  addContact: async (id: string, data: { name: string; role?: string; email?: string; phone?: string; isPrimary?: boolean }) => {
+    const response = await api.post<ClientContact>(`/clients/${id}/contacts`, data);
+    return response.data;
+  },
+  removeContact: async (id: string, contactId: string) => {
+    const response = await api.delete(`/clients/${id}/contacts/${contactId}`);
     return response.data;
   },
   create: async (data: CreateClientDto) => {

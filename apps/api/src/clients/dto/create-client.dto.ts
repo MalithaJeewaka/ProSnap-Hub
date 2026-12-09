@@ -43,6 +43,12 @@ export class CreateClientDto {
   @IsEnum(ClientType)
   type?: ClientType;
 
+  @Transform(({ value }) => (value === '' ? undefined : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  leadSource?: string;
+
   @IsOptional()
   @IsEnum(ClientStatus)
   status?: ClientStatus;

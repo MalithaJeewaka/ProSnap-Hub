@@ -76,6 +76,7 @@ model Client {
   address     String?
   type        ClientType   @default(WEDDING)
   status      ClientStatus @default(LEAD)
+  leadSource  String?
   tags        String[]
   preferences Json?
   gdprConsent Boolean      @default(false)
@@ -83,6 +84,7 @@ model Client {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   notes       ClientNote[]
+  contacts    ClientContact[]
   tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   projects    Project[]
   invoices    Invoice[]
@@ -93,6 +95,23 @@ model Client {
   @@index([tenantId])
   @@index([tenantId, status])
   @@map("clients")
+}
+
+model ClientContact {
+  id        String   @id @default(uuid())
+  tenantId  String
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name      String
+  role      String?
+  email     String?
+  phone     String?
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, clientId])
+  @@map("client_contacts")
 }
 
 model Project {

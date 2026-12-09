@@ -16,6 +16,7 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { ClientsService } from './clients.service';
 import { CreateClientDto } from './dto/create-client.dto';
+import { CreateClientContactDto } from './dto/create-client-contact.dto';
 import { CreateNoteDto } from './dto/create-note.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
 
@@ -36,6 +37,12 @@ export class ClientsController {
       return this.clientsService.findAllGlobal(pagination);
     }
     return this.clientsService.findAll(req.user.tenantId, pagination);
+  }
+
+  @Get(':id/overview')
+  @RequirePermissions(Permission.CLIENTS_VIEW)
+  getOverview(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.clientsService.getOverview(id, req.user.tenantId);
   }
 
   @Get(':id')
@@ -71,5 +78,25 @@ export class ClientsController {
     @Request() req: AuthenticatedRequest,
   ) {
     return this.clientsService.addNote(id, createNoteDto, req.user.id, req.user.tenantId);
+  }
+
+  @Post(':id/contacts')
+  @RequirePermissions(Permission.CLIENTS_MANAGE)
+  addContact(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateClientContactDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.clientsService.addContact(id, dto, req.user.tenantId);
+  }
+
+  @Delete(':id/contacts/:contactId')
+  @RequirePermissions(Permission.CLIENTS_MANAGE)
+  removeContact(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('contactId', ParseUUIDPipe) contactId: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.clientsService.removeContact(id, contactId, req.user.tenantId);
   }
 }
