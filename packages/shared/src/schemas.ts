@@ -284,8 +284,8 @@ export const InvoiceItemInputSchema = z.object({
 });
 export type InvoiceItemInput = z.infer<typeof InvoiceItemInputSchema>;
 
-export const CreateInvoiceSchema = z.object({
-  clientId: UuidSchema,
+const BaseCreateInvoiceSchema = z.object({
+  clientId: UuidSchema.optional(),
   projectId: UuidSchema.optional().nullable(),
   items: z.array(InvoiceItemInputSchema).min(1, 'At least one line item is required'),
   taxRate: z.coerce.number().finite().min(0).max(100).default(0),
@@ -296,8 +296,16 @@ export const CreateInvoiceSchema = z.object({
   notes: z.string().trim().max(2000).optional(),
   terms: z.string().trim().max(2000).optional(),
 });
+
+export const CreateInvoiceSchema = BaseCreateInvoiceSchema.refine(
+  (data) => Boolean(data.clientId || data.projectId),
+  {
+    message: 'Either clientId or projectId must be provided',
+    path: ['clientId'],
+  },
+);
 export type CreateInvoiceInput = z.infer<typeof CreateInvoiceSchema>;
-export const UpdateInvoiceSchema = CreateInvoiceSchema.partial();
+export const UpdateInvoiceSchema = BaseCreateInvoiceSchema.partial();
 export type UpdateInvoiceInput = z.infer<typeof UpdateInvoiceSchema>;
 
 export const CreatePaymentSchema = z.object({

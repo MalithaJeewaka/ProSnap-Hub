@@ -547,6 +547,7 @@ model Invoice {
 
   @@index([tenantId])
   @@index([tenantId, number])
+  @@index([tenantId, projectId])
   @@index([tenantId, status, dueDate])
   @@index([clientId])
   @@index([projectId])

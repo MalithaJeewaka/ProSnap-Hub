@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { InvoiceStatus } from "@lumi/shared";
 
 import { useInvoices } from "../api/invoices";
+import { useFinanceStats } from "../api/stats";
 import { formatCalendarDate, formatPersonName } from "@/lib/dates";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -16,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { ViewInvoiceDialog } from "./view-invoice-dialog";
+import { CreateInvoiceDialog } from "./create-invoice-dialog";
 
 interface InvoicesListProps {
   projectId?: string;
@@ -23,7 +27,9 @@ interface InvoicesListProps {
 
 export function InvoicesList({ projectId }: InvoicesListProps) {
   const { data: invoices, isLoading } = useInvoices(projectId);
+  const { data: projectStats } = useFinanceStats(projectId);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -48,8 +54,41 @@ export function InvoicesList({ projectId }: InvoicesListProps) {
     }
   };
 
+  const totalBilled = projectStats?.totalRevenue ?? 0;
+  const balanceDue = projectStats?.outstanding ?? 0;
+  const totalPaid = Math.max(0, totalBilled - balanceDue);
+
   return (
-    <>
+    <div className="space-y-4">
+      {projectId && (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs font-medium text-muted-foreground uppercase">Total Billed</p>
+                <p className="text-2xl font-bold mt-1">${totalBilled.toFixed(2)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs font-medium text-muted-foreground uppercase">Total Paid</p>
+                <p className="text-2xl font-bold mt-1 text-green-600">${totalPaid.toFixed(2)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs font-medium text-muted-foreground uppercase">Balance Due</p>
+                <p className="text-2xl font-bold mt-1 text-amber-600">${balanceDue.toFixed(2)}</p>
+              </CardContent>
+            </Card>
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={() => setIsCreateOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" /> Create Invoice
+            </Button>
+          </div>
+        </>
+      )}
       <div className="rounded-md border">
         <Table>
           <TableHeader>
@@ -100,6 +139,13 @@ export function InvoicesList({ projectId }: InvoicesListProps) {
         invoiceId={selectedInvoiceId}
         onClose={() => setSelectedInvoiceId(null)}
       />
-    </>
+      {projectId && (
+        <CreateInvoiceDialog
+          open={isCreateOpen}
+          onOpenChange={setIsCreateOpen}
+          projectId={projectId}
+        />
+      )}
+    </div>
   );
 }

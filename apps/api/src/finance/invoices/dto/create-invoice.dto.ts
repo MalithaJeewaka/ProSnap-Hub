@@ -34,8 +34,10 @@ export class CreateInvoiceItemDto {
 }
 
 export class CreateInvoiceDto {
+  @Transform(({ value }) => (value === '' ? undefined : value))
+  @IsOptional()
   @IsUUID()
-  clientId: string;
+  clientId?: string;
 
   @Transform(({ value }) => (value === '' ? undefined : value))
   @IsOptional()

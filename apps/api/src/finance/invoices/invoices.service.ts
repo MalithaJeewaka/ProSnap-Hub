@@ -77,11 +77,26 @@ export class InvoicesService {
   }
 
   async create(tenantId: string, _userId: string, createInvoiceDto: CreateInvoiceDto) {
-    await this.assertRelationsBelongToTenant(
-      tenantId,
-      createInvoiceDto.clientId,
-      createInvoiceDto.projectId,
-    );
+    let resolvedClientId = createInvoiceDto.clientId;
+
+    if (createInvoiceDto.projectId) {
+      const project = await this.prisma.project.findFirst({
+        where: { id: createInvoiceDto.projectId, tenantId },
+        select: { id: true, clientId: true },
+      });
+      if (!project) {
+        throw new BadRequestException('Project not found in this studio');
+      }
+      if (createInvoiceDto.clientId && createInvoiceDto.clientId !== project.clientId) {
+        throw new BadRequestException('Provided clientId does not match the selected project');
+      }
+      resolvedClientId = project.clientId;
+    } else {
+      if (!resolvedClientId) {
+        throw new BadRequestException('Either clientId or projectId must be provided');
+      }
+      await this.assertRelationsBelongToTenant(tenantId, resolvedClientId, undefined);
+    }
 
     const dueDate = new Date(createInvoiceDto.dueDate);
     if (Number.isNaN(dueDate.getTime())) {
@@ -105,7 +120,7 @@ export class InvoicesService {
         data: {
           tenantId,
           number,
-          clientId: createInvoiceDto.clientId,
+          clientId: resolvedClientId!,
           projectId: createInvoiceDto.projectId ?? null,
           status: initialStatus,
           dueDate,

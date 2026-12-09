@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Lock, Sparkles } from "lucide-react";
 import { InvoiceStatus } from "@lumi/shared";
 
 import { useCreateInvoice, useUpdateInvoice, type Invoice } from "../api/invoices";
 import { useClients } from "@/features/clients/api/clients";
-import { fromDateInputToIso, formatPersonName, toDateInputValue } from "@/lib/dates";
+import { useProjects } from "@/features/projects/api/projects";
+import { useShoots } from "@/features/shoots/api/shoots";
+import { formatCalendarDate, fromDateInputToIso, formatPersonName, toDateInputValue } from "@/lib/dates";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -61,8 +64,24 @@ export function CreateInvoiceDialog({
 
   // Only fetch clients when the dialog is actually open (eliminates global 403 background storms!)
   const { data: clients } = useClients({ enabled: isOpen });
+  const { data: projects } = useProjects();
 
+  const [selectedProjectId, setSelectedProjectId] = useState(
+    initialData?.projectId || projectId || "",
+  );
   const [clientId, setClientId] = useState(initialData?.clientId || "");
+  const { data: projectShoots } = useShoots(selectedProjectId || undefined);
+
+  const selectedProject = useMemo(
+    () => projects?.find((p) => p.id === selectedProjectId),
+    [projects, selectedProjectId],
+  );
+  const filteredProjects = useMemo(() => {
+    if (!projects) return [];
+    if (!clientId) return projects;
+    return projects.filter((p) => p.clientId === clientId);
+  }, [projects, clientId]);
+  const isClientLocked = isEditMode || Boolean(selectedProjectId);
   const [dueDate, setDueDate] = useState(toDateInputValue(initialData?.dueDate));
   const [status, setStatus] = useState<string>(initialData?.status || InvoiceStatus.DRAFT);
   const [taxRate, setTaxRate] = useState(initialData?.taxRate ? Number(initialData.taxRate) : 0);
@@ -78,6 +97,7 @@ export function CreateInvoiceDialog({
   useEffect(() => {
     if (!isOpen) return;
     if (initialData) {
+      setSelectedProjectId(initialData.projectId || "");
       setClientId(initialData.clientId);
       setDueDate(toDateInputValue(initialData.dueDate));
       setStatus(initialData.status);
@@ -90,8 +110,41 @@ export function CreateInvoiceDialog({
           unitPrice: Math.max(0, Number(i.unitPrice) || 0),
         })) || [{ description: "", quantity: 1, unitPrice: 0 }],
       );
+    } else if (projectId) {
+      setSelectedProjectId(projectId);
+      const matched = projects?.find((p) => p.id === projectId);
+      if (matched?.clientId) {
+        setClientId(matched.clientId);
+      }
     }
-  }, [initialData, isOpen]);
+  }, [initialData, isOpen, projectId, projects]);
+
+  const handleProjectChange = (value: string) => {
+    if (value === "NONE") {
+      setSelectedProjectId("");
+      return;
+    }
+    setSelectedProjectId(value);
+    const matched = projects?.find((p) => p.id === value);
+    if (matched?.clientId) {
+      setClientId(matched.clientId);
+    }
+  };
+
+  const handleImportShoots = () => {
+    if (!projectShoots || projectShoots.length === 0) return;
+    const shootItems: InvoiceItemState[] = projectShoots.map((shoot) => ({
+      description: `${shoot.title} – ${formatCalendarDate(shoot.startsAt, "MMM d")}`,
+      quantity: 1,
+      unitPrice: 0,
+    }));
+    setItems((prev) => {
+      const isSingleEmpty =
+        prev.length === 1 && !prev[0].description.trim() && prev[0].unitPrice === 0;
+      return isSingleEmpty ? shootItems : [...prev, ...shootItems];
+    });
+    toast.success(`Added ${shootItems.length} project shoot(s) to line items`);
+  };
 
   const handleAddItem = () => {
     setItems([...items, { description: "", quantity: 1, unitPrice: 0 }]);
@@ -141,8 +194,8 @@ export function CreateInvoiceDialog({
   }, [items, taxRate, discount]);
 
   const handleSubmit = () => {
-    if (!clientId) {
-      toast.error("Please select a client");
+    if (!clientId && !selectedProjectId) {
+      toast.error("Please select a client or a project");
       return;
     }
     if (items.length === 0 || items.some((i) => !i.description.trim())) {
@@ -155,8 +208,8 @@ export function CreateInvoiceDialog({
     }
 
     const payload = {
-      clientId,
-      projectId: projectId ?? initialData?.projectId ?? undefined,
+      clientId: clientId || undefined,
+      projectId: selectedProjectId || undefined,
       dueDate: fromDateInputToIso(dueDate),
       status: status as InvoiceStatus,
       items: items.map((i) => ({
@@ -219,22 +272,59 @@ export function CreateInvoiceDialog({
         </DialogHeader>
 
         <div className="grid gap-4 py-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Client</Label>
-              <Select value={clientId} onValueChange={setClientId} disabled={isEditMode}>
+              <Label>Project (Optional)</Label>
+              <Select
+                value={selectedProjectId || "NONE"}
+                onValueChange={handleProjectChange}
+                disabled={isEditMode || Boolean(projectId)}
+              >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select Client" />
+                  <SelectValue placeholder="None (Standalone Invoice)" />
                 </SelectTrigger>
                 <SelectContent>
-                  {clients?.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {formatPersonName(c)}
+                  <SelectItem value="NONE">None (Standalone Invoice)</SelectItem>
+                  {filteredProjects.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.title}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1.5">
+                Client
+                {selectedProjectId && !isEditMode && (
+                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1 font-normal">
+                    <Lock className="h-2.5 w-2.5" /> Locked to Project
+                  </Badge>
+                )}
+              </Label>
+              {selectedProjectId && selectedProject?.client ? (
+                <div className="flex h-10 w-full items-center justify-between rounded-md border bg-muted/50 px-3 text-sm">
+                  <span>{formatPersonName(selectedProject.client)}</span>
+                  <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                </div>
+              ) : (
+                <Select value={clientId} onValueChange={setClientId} disabled={isClientLocked}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select Client" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {clients?.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {formatPersonName(c)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Due Date</Label>
               <Input
@@ -264,7 +354,20 @@ export function CreateInvoiceDialog({
           <Separator />
 
           <div className="space-y-4">
-            <Label>Line Items</Label>
+            <div className="flex items-center justify-between">
+              <Label>Line Items</Label>
+              {selectedProjectId && projectShoots && projectShoots.length > 0 && !isEditMode && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleImportShoots}
+                >
+                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                  + Add Project Shoots ({projectShoots.length})
+                </Button>
+              )}
+            </div>
             {items.map((item, index) => (
               <div key={index} className="flex gap-2 items-end">
                 <div className="flex-1 space-y-1">
