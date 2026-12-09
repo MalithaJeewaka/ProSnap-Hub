@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query"
 import api from "@/lib/api"
 import { useUsers } from "@/features/users/api/users"
 import { useAssignUser, useRemoveAssignment, Shoot } from "@/features/shoots/api/shoots"
-import { useToast } from "@/components/ui/use-toast"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -38,7 +38,6 @@ interface ShootAssignmentsProps {
 }
 
 export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmentsProps) {
-  const { toast } = useToast()
   const { data: users } = useUsers({ enabled: true })
   const { mutate: assignUser, isPending: isAssigning } = useAssignUser()
   const { mutate: removeAssignment, isPending: isRemoving } = useRemoveAssignment()
@@ -77,13 +76,12 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
                 role: selectedRole
             }
         }, {
-            onSuccess: () => setSelectedUserId(""),
+            onSuccess: () => {
+                setSelectedUserId("")
+                toast.success("Staff member assigned")
+            },
             onError: (error: any) => {
-                toast({
-                    variant: "destructive",
-                    title: "Assignment Failed",
-                    description: error.response?.data?.message || "Could not assign user."
-                })
+                toast.error(error.response?.data?.message || "Could not assign user.")
             }
         })
     } else if (onChange) {
@@ -195,8 +193,9 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
                 </SelectContent>
             </Select>
          </div>
-         <Button onClick={handleAssign} disabled={!selectedUserId || (shoot && isAssigning)} size="icon" type="button">
-            <UserPlus className="h-4 w-4" />
+         <Button onClick={handleAssign} disabled={!selectedUserId || (shoot && isAssigning)} type="button">
+            <UserPlus className="mr-1.5 h-4 w-4" />
+            Add
          </Button>
       </div>
     </div>
