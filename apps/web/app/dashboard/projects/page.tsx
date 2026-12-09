@@ -1,11 +1,12 @@
 "use client"
 
 import { useProjects } from "@/features/projects/api/projects"
+import { QuickBookModal } from "@/features/projects/components/quick-book-modal"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { Loader2, Plus } from "lucide-react"
+import { Loader2, Plus, Sparkles } from "lucide-react"
 import Link from "next/link"
 import { format } from "date-fns"
 
@@ -19,12 +20,22 @@ export default function ProjectsPage() {
           <h2 className="text-3xl font-bold tracking-tight">Projects</h2>
           <p className="text-muted-foreground">Manage your photography projects and shoots.</p>
         </div>
-        <Link href="/dashboard/projects/new">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            New Project
-          </Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <QuickBookModal
+            trigger={
+              <Button variant="outline">
+                <Sparkles className="mr-2 h-4 w-4" />
+                Quick Book
+              </Button>
+            }
+          />
+          <Link href="/dashboard/projects/new">
+            <Button>
+              <Plus className="mr-2 h-4 w-4" />
+              New Project
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <Card>

@@ -8,6 +8,7 @@ import {
 } from '../common/utils/pagination.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
+import { QuickBookProjectDto } from './dto/quick-book-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 
 @Injectable()
@@ -37,6 +38,102 @@ export class ProjectsService {
         tenant: { connect: { id: tenantId } },
       },
       include: { client: true },
+    });
+  }
+
+  async quickBook(dto: QuickBookProjectDto, tenantId: string) {
+    if (!dto.clientId && !dto.newClient) {
+      throw new BadRequestException('Either clientId or newClient must be provided');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      let resolvedClientId = dto.clientId;
+
+      if (dto.newClient) {
+        const parts = dto.newClient.name.trim().split(/\s+/);
+        const firstName = parts[0] || dto.newClient.name.trim();
+        const lastName = parts.slice(1).join(' ') || 'Client';
+        const createdClient = await tx.client.create({
+          data: {
+            firstName,
+            lastName,
+            email: dto.newClient.email,
+            phone: dto.newClient.phone,
+            status: 'ACTIVE',
+            tenantId,
+          },
+        });
+        resolvedClientId = createdClient.id;
+      } else if (resolvedClientId) {
+        const existing = await tx.client.findFirst({
+          where: { id: resolvedClientId, tenantId },
+          select: { id: true },
+        });
+        if (!existing) {
+          throw new BadRequestException('Client not found in this studio');
+        }
+      }
+
+      const project = await tx.project.create({
+        data: {
+          title: dto.title,
+          description: dto.description,
+          status: (dto.status as any) || 'CONFIRMED',
+          clientId: resolvedClientId!,
+          tenantId,
+        },
+        include: { client: true },
+      });
+
+      let createdShoot: any = null;
+      if (dto.initialShoot) {
+        const [year, month, day] = dto.initialShoot.date.split('-').map(Number);
+        const [startH, startM] = dto.initialShoot.startTime.split(':').map(Number);
+        const startsAt = new Date(year, (month || 1) - 1, day || 1, startH || 9, startM || 0);
+        let endsAt = new Date(startsAt.getTime() + 2 * 60 * 60 * 1000);
+        if (dto.initialShoot.endTime) {
+          const [endH, endM] = dto.initialShoot.endTime.split(':').map(Number);
+          endsAt = new Date(year, (month || 1) - 1, day || 1, endH || startH || 11, endM || 0);
+          if (endsAt <= startsAt) {
+            endsAt = new Date(startsAt.getTime() + 2 * 60 * 60 * 1000);
+          }
+        }
+
+        const assigneeIds = Array.from(new Set(dto.initialShoot.assigneeIds ?? []));
+        if (assigneeIds.length > 0) {
+          const validUsers = await tx.user.findMany({
+            where: { id: { in: assigneeIds }, tenantId },
+            select: { id: true },
+          });
+          if (validUsers.length !== assigneeIds.length) {
+            throw new BadRequestException('One or more assigned staff members do not belong to this studio');
+          }
+        }
+
+        createdShoot = await tx.shoot.create({
+          data: {
+            projectId: project.id,
+            title: dto.initialShoot.title || project.title,
+            startsAt,
+            endsAt,
+            location: dto.initialShoot.location,
+            assignments:
+              assigneeIds.length > 0
+                ? {
+                    create: assigneeIds.map((userId) => ({
+                      userId,
+                      role: 'Photographer',
+                    })),
+                  }
+                : undefined,
+          },
+        });
+      }
+
+      return {
+        ...project,
+        shoots: createdShoot ? [createdShoot] : [],
+      };
     });
   }
 

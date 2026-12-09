@@ -49,6 +49,17 @@ export class EquipmentController {
     return this.equipmentService.findAll(req.user.tenantId, pagination);
   }
 
+  @Get('availability')
+  @RequirePermissions(Permission.EQUIPMENT_VIEW)
+  getAvailability(
+    @Request() req: AuthenticatedRequest,
+    @Query('start') start: string,
+    @Query('end') end: string,
+    @Query('excludeShootId') excludeShootId?: string,
+  ) {
+    return this.equipmentService.getAvailability(req.user.tenantId, start, end, excludeShootId);
+  }
+
   @Get(':id')
   @RequirePermissions(Permission.EQUIPMENT_VIEW)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {

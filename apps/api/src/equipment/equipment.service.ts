@@ -376,4 +376,114 @@ export class EquipmentService {
       daysOutLast30: clampedDaysOut,
     };
   }
+
+  async getAvailability(
+    tenantId: string,
+    startStr: string,
+    endStr: string,
+    excludeShootId?: string,
+  ) {
+    const newStart = new Date(startStr);
+    const newEnd = new Date(endStr);
+    if (Number.isNaN(newStart.getTime()) || Number.isNaN(newEnd.getTime())) {
+      throw new BadRequestException('Invalid start or end timestamp');
+    }
+
+    const [equipmentList, kits] = await Promise.all([
+      this.prisma.equipment.findMany({
+        where: { tenantId },
+        include: {
+          category: { select: { id: true, name: true } },
+          assignments: {
+            where: { checkedInAt: null },
+            include: {
+              shoot: { select: { id: true, title: true } },
+              user: { select: SAFE_USER_SELECT },
+            },
+          },
+        },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.equipmentKit.findMany({
+        where: { tenantId },
+        include: {
+          items: {
+            include: {
+              equipment: { select: { id: true, name: true } },
+            },
+          },
+        },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+
+    const equipmentAvailability = equipmentList.map((item) => {
+      if (
+        item.status === EquipmentStatus.MAINTENANCE ||
+        item.status === EquipmentStatus.RETIRED ||
+        item.status === EquipmentStatus.LOST
+      ) {
+        return {
+          id: item.id,
+          name: item.name,
+          category: item.category,
+          status: item.status,
+          available: false,
+          conflictReason: item.status,
+        };
+      }
+
+      for (const a of item.assignments) {
+        if (excludeShootId && a.shootId === excludeShootId) continue;
+        const aStart = a.startAt ?? a.checkedOutAt;
+        const aEnd = a.endAt ?? a.dueAt ?? new Date('2999-12-31T23:59:59Z');
+        if (aStart < newEnd && aEnd > newStart) {
+          const reason = a.shoot
+            ? `Conflict: Shoot '${a.shoot.title}'`
+            : `Checked out to ${a.user?.firstName || 'staff'}`;
+          return {
+            id: item.id,
+            name: item.name,
+            category: item.category,
+            status: item.status,
+            available: false,
+            conflictReason: reason,
+          };
+        }
+      }
+
+      return {
+        id: item.id,
+        name: item.name,
+        category: item.category,
+        status: item.status,
+        available: true,
+        conflictReason: null as string | null,
+      };
+    });
+
+    const availabilityMap = new Map(equipmentAvailability.map((e) => [e.id, e]));
+
+    const kitsAvailability = kits.map((kit) => {
+      const unavailableItems = kit.items
+        .map((ki) => availabilityMap.get(ki.equipmentId))
+        .filter((e): e is NonNullable<typeof e> => Boolean(e && !e.available))
+        .map((e) => ({ id: e.id, name: e.name, reason: e.conflictReason || e.status }));
+
+      return {
+        id: kit.id,
+        name: kit.name,
+        description: kit.description,
+        itemIds: kit.items.map((ki) => ki.equipmentId),
+        totalItems: kit.items.length,
+        available: unavailableItems.length === 0,
+        unavailableItems,
+      };
+    });
+
+    return {
+      equipment: equipmentAvailability,
+      kits: kitsAvailability,
+    };
+  }
 }

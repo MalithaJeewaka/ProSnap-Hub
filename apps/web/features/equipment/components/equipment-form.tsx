@@ -194,7 +194,11 @@ export function EquipmentForm({ open, onOpenChange, equipmentToEdit, onCreateCat
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Status</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select
+                      onValueChange={field.onChange}
+                      value={field.value}
+                      disabled={equipmentToEdit?.status === 'IN_USE'}
+                    >
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select status" />
@@ -205,7 +209,6 @@ export function EquipmentForm({ open, onOpenChange, equipmentToEdit, onCreateCat
                         <SelectItem value="MAINTENANCE">Maintenance</SelectItem>
                         <SelectItem value="RETIRED">Retired</SelectItem>
                         <SelectItem value="LOST">Lost</SelectItem>
-                        <SelectItem value="IN_USE">In Use</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />

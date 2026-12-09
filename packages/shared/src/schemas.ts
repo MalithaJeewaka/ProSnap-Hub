@@ -308,6 +308,36 @@ export type CreateInvoiceInput = z.infer<typeof CreateInvoiceSchema>;
 export const UpdateInvoiceSchema = BaseCreateInvoiceSchema.partial();
 export type UpdateInvoiceInput = z.infer<typeof UpdateInvoiceSchema>;
 
+export const QuickBookNewClientSchema = z.object({
+  name: z.string().trim().min(1, 'Client name is required').max(120),
+  email: z.string().trim().email().optional().or(z.literal('')),
+  phone: z.string().trim().max(40).optional(),
+});
+
+export const QuickBookInitialShootSchema = z.object({
+  title: z.string().trim().max(200).optional(),
+  date: z.string().min(1, 'Shoot date is required'),
+  startTime: z.string().min(1, 'Start time is required'),
+  endTime: z.string().optional(),
+  location: z.string().trim().max(300).optional(),
+  assigneeIds: z.array(UuidSchema).optional(),
+});
+
+export const QuickBookProjectSchema = z
+  .object({
+    clientId: UuidSchema.optional(),
+    newClient: QuickBookNewClientSchema.optional(),
+    title: z.string().trim().min(1, 'Project title is required').max(200),
+    description: z.string().trim().max(2000).optional(),
+    status: z.string().optional(),
+    initialShoot: QuickBookInitialShootSchema.optional(),
+  })
+  .refine((data) => Boolean(data.clientId || data.newClient), {
+    message: 'Select an existing client or create a new client',
+    path: ['clientId'],
+  });
+export type QuickBookProjectInput = z.infer<typeof QuickBookProjectSchema>;
+
 export const CreatePaymentSchema = z.object({
   invoiceId: UuidSchema,
   amount: PositiveMoneyAmountSchema,

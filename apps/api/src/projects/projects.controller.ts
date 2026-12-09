@@ -15,12 +15,19 @@ import { RequirePermissions } from '../auth/guards/permissions.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateProjectDto } from './dto/create-project.dto';
+import { QuickBookProjectDto } from './dto/quick-book-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { ProjectsService } from './projects.service';
 
 @Controller('projects')
 export class ProjectsController {
   constructor(private readonly projectsService: ProjectsService) {}
+
+  @Post('quick-book')
+  @RequirePermissions(Permission.PROJECTS_CREATE)
+  quickBook(@Request() req: AuthenticatedRequest, @Body() dto: QuickBookProjectDto) {
+    return this.projectsService.quickBook(dto, req.user.tenantId);
+  }
 
   @Post()
   @RequirePermissions(Permission.PROJECTS_CREATE)

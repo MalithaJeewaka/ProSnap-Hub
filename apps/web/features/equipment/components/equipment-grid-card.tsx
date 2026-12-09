@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,11 +22,18 @@ interface EquipmentGridCardProps {
 }
 
 export function EquipmentGridCard({ item, onViewDetails, onEdit, onCheckout, onCheckIn }: EquipmentGridCardProps) {
+  const [imgError, setImgError] = useState(false);
+
   return (
     <Card className="overflow-hidden hover:shadow-md transition-shadow cursor-pointer group" onClick={() => onViewDetails(item)}>
       <div className="aspect-video bg-muted relative flex items-center justify-center overflow-hidden">
-        {item.imageUrl ? (
-            <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+        {item.imageUrl && !imgError ? (
+            <img
+              src={item.imageUrl}
+              alt={item.name}
+              onError={() => setImgError(true)}
+              className="w-full h-full object-cover transition-transform group-hover:scale-105"
+            />
         ) : (
             <div className="text-muted-foreground opacity-50">
                 <ImageIcon className="h-10 w-10" />

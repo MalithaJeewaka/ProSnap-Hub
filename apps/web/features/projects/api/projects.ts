@@ -72,7 +72,26 @@ export const projectsApi = {
 
   delete: async (id: string): Promise<void> => {
     await api.delete(`/projects/${id}`)
-  }
+  },
+
+  quickBook: async (payload: {
+    clientId?: string;
+    newClient?: { name: string; email?: string; phone?: string };
+    title: string;
+    description?: string;
+    status?: string;
+    initialShoot?: {
+      title?: string;
+      date: string;
+      startTime: string;
+      endTime?: string;
+      location?: string;
+      assigneeIds?: string[];
+    };
+  }): Promise<Project> => {
+    const { data } = await api.post('/projects/quick-book', payload);
+    return data;
+  },
 }
 
 export const useProjects = () => {
@@ -118,6 +137,19 @@ export const useDeleteProject = () => {
     mutationFn: projectsApi.delete,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] })
+    }
+  })
+}
+
+export const useQuickBookProject = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: projectsApi.quickBook,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['projects'] })
+      queryClient.invalidateQueries({ queryKey: ['shoots'] })
+      queryClient.invalidateQueries({ queryKey: ['clients'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard-shoots'] })
     }
   })
 }

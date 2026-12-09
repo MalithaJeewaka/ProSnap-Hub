@@ -510,6 +510,9 @@ model EquipmentAssignment {
   checkedOutAt DateTime  @default(now())
   dueAt        DateTime?
   checkedInAt  DateTime?
+  type         AssignmentType @default(CHECKED_OUT)
+  startAt      DateTime?
+  endAt        DateTime?
 
   deletedAt DateTime?
 
@@ -517,7 +520,13 @@ model EquipmentAssignment {
   @@index([shootId])
   @@index([userId])
   @@index([equipmentId, checkedInAt])
+  @@index([equipmentId, startAt, endAt])
   @@map("equipment_assignments")
+}
+
+enum AssignmentType {
+  RESERVED
+  CHECKED_OUT
 }
 
 enum EquipmentStatus {

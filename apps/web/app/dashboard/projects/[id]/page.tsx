@@ -10,6 +10,8 @@ import { useProject, useDeleteProject } from "@/features/projects/api/projects"
 import { useDeleteShoot, Shoot } from "@/features/shoots/api/shoots"
 import { InvoicesList } from "@/features/finance/components/invoices-list"
 import { CommentsSection } from "@/components/shared/comments-section"
+import { ShootAssignments } from "@/features/shoots/components/shoot-assignments"
+import { ChecklistManager } from "@/features/checklists/components/checklist-manager"
 import { EditProjectDialog } from "@/features/projects/components/edit-project-dialog"
 import { EditShootDialog } from "@/features/shoots/components/edit-shoot-dialog"
 import { ViewShootDialog } from "@/features/shoots/components/view-shoot-dialog"
@@ -233,6 +235,32 @@ export default function ProjectDetailsPage() {
               </CardContent>
             </Card>
           </div>
+          {project.shoots && project.shoots.length === 1 && (
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <div>
+                  <CardTitle>Shoot Overview: {project.shoots[0].title}</CardTitle>
+                  <CardDescription className="flex items-center gap-4 mt-1">
+                    <span className="flex items-center">
+                      <Clock className="mr-1 h-3.5 w-3.5" />
+                      {format(new Date(project.shoots[0].startsAt), "PPp")}
+                    </span>
+                    {project.shoots[0].location && (
+                      <span className="flex items-center">
+                        <MapPin className="mr-1 h-3.5 w-3.5" />
+                        {project.shoots[0].location}
+                      </span>
+                    )}
+                  </CardDescription>
+                </div>
+                <CreateShootDialog projectId={projectId} />
+              </CardHeader>
+              <CardContent className="grid gap-6 md:grid-cols-2">
+                <ShootAssignments shoot={project.shoots[0]} />
+                <ChecklistManager shootId={project.shoots[0].id} />
+              </CardContent>
+            </Card>
+          )}
           <CommentsSection resourceType="projectId" resourceId={projectId} />
         </TabsContent>
 

@@ -91,17 +91,18 @@ export default function EquipmentOperationsPage() {
   const events = useMemo(() => {
     if (!assignments) return [];
     return assignments.map((a: any) => {
-        const end = a.checkedInAt 
-            ? new Date(a.checkedInAt) 
-            : (a.dueAt ? new Date(a.dueAt) : addHours(new Date(), 2)); 
+        const start = new Date(a.startAt ?? a.checkedOutAt);
+        const end = a.checkedInAt
+            ? new Date(a.checkedInAt)
+            : (a.endAt ? new Date(a.endAt) : (a.dueAt ? new Date(a.dueAt) : addHours(start, 2)));
         
         return {
             id: a.id,
             resourceId: a.equipmentId,
             title: a.shoot ? `Shoot: ${a.shoot.title}` : `User: ${a.user?.firstName || 'Unknown'}`,
-            start: new Date(a.checkedOutAt),
-            end: end,
-            status: a.checkedInAt ? 'COMPLETED' : 'ACTIVE',
+            start,
+            end,
+            status: a.checkedInAt ? 'COMPLETED' : (a.type === 'RESERVED' ? 'RESERVED' : 'ACTIVE'),
             allDay: false, 
             // Pass raw data for context panel
             raw: a 
