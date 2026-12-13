@@ -1,6 +1,8 @@
 import {
   ClientStatus,
   ClientType,
+  DeliverableStage,
+  DeliverableType,
   EquipmentStatus,
   ExpenseCategory,
   ExpenseStatus,
@@ -11,6 +13,7 @@ import {
   PaymentMethod,
   Plan,
   ProjectStatus,
+  ProposalStatus,
   Role,
   ShootStatus,
   TaskPriority,
@@ -327,6 +330,146 @@ export interface ProjectProfitabilityDto {
   pendingPayouts: string;
   netProfit: string;
   marginPercent: string;
+}
+
+export interface DeliverableRecord {
+  id: string;
+  tenantId: string;
+  projectId: string;
+  assigneeId: string | null;
+  title: string;
+  type: DeliverableType | string;
+  stage: DeliverableStage | string;
+  dueDate: string | null;
+  deliveredAt: string | null;
+  deliveryUrl: string | null;
+  notes: string | null;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+  project?: {
+    id: string;
+    title: string;
+    client?: {
+      id: string;
+      firstName: string;
+      lastName: string;
+    } | null;
+  };
+  assignee?: {
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    email: string;
+  } | null;
+}
+
+export interface DeliverableSummaryDto {
+  activeCount: number;
+  overdueCount: number;
+  awaitingProofingCount: number;
+  deliveredThisMonthCount: number;
+}
+
+export interface PublicClientPortalDto {
+  studioName: string;
+  projectTitle: string;
+  projectStatus: ProjectStatus | string;
+  clientName: string;
+  shoots: {
+    title: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    location: string | null;
+  }[];
+  deliverables: {
+    title: string;
+    type: string;
+    stage: string;
+    dueDate: string | null;
+    deliveryUrl: string | null;
+  }[];
+  invoices: {
+    invoiceNumber: string;
+    status: string;
+    issueDate: string;
+    dueDate: string;
+    total: string;
+    amountPaid: string;
+    balanceDue: string;
+  }[];
+  financialSummary: {
+    totalBilled: string;
+    totalPaid: string;
+    balanceDue: string;
+  };
+}
+
+export interface ProposalItemRecord {
+  id: string;
+  proposalId: string;
+  name: string;
+  description: string | null;
+  unitPrice: string | number;
+  quantity: number;
+  isOptional: boolean;
+  isSelected: boolean;
+  position: number;
+}
+
+export interface ProposalRecord {
+  id: string;
+  tenantId: string;
+  clientId: string;
+  projectId: string | null;
+  invoiceId: string | null;
+  title: string;
+  token: string | null;
+  status: ProposalStatus | string;
+  validUntil: string | null;
+  contractTerms: string | null;
+  depositPercent: number;
+  subtotal: string | number;
+  total: string | number;
+  signedByName: string | null;
+  signedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  client?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email?: string | null;
+  };
+  project?: {
+    id: string;
+    title: string;
+  } | null;
+  items?: ProposalItemRecord[];
+}
+
+export interface PublicProposalDto {
+  studioName: string;
+  clientName: string;
+  title: string;
+  status: ProposalStatus | string;
+  validUntil: string | null;
+  contractTerms: string | null;
+  depositPercent: number;
+  subtotal: string;
+  total: string;
+  signedByName: string | null;
+  signedAt: string | null;
+  items: {
+    id: string;
+    name: string;
+    description: string | null;
+    unitPrice: string;
+    quantity: number;
+    isOptional: boolean;
+    isSelected: boolean;
+  }[];
 }
 
 export interface FinanceStats {

@@ -19,6 +19,8 @@ export const SOFT_DELETE_MODELS = new Set<string>([
   'Invoice',
   'Payment',
   'Expense',
+  'Deliverable',
+  'Proposal',
 ]);
 
 function modelToDelegateKey(model: string): string {

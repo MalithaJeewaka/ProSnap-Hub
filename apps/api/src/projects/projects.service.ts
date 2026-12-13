@@ -1,6 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
-import { InvoiceStatus, type ProjectProfitabilityDto } from '@lumi/shared';
+import {
+  DeliverableStage,
+  InvoiceStatus,
+  type ProjectProfitabilityDto,
+  type PublicClientPortalDto,
+} from '@lumi/shared';
 import { sumMoney, ZERO_DECIMAL } from '../finance/decimal.util';
 import {
   assertOptimisticVersion,
@@ -283,6 +289,165 @@ export class ProjectsService {
       pendingPayouts: pendingPayouts.toFixed(2),
       netProfit: netProfit.toFixed(2),
       marginPercent: marginPercent.toFixed(1),
+    };
+  }
+
+  async updatePortal(id: string, tenantId: string, dto: { portalEnabled: boolean }) {
+    const existing = await this.prisma.project.findFirst({
+      where: { id, tenantId },
+      select: { id: true, portalToken: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Project not found');
+    }
+
+    const portalToken =
+      dto.portalEnabled && !existing.portalToken
+        ? randomBytes(32).toString('base64url')
+        : existing.portalToken;
+
+    return this.prisma.project.update({
+      where: { id },
+      data: {
+        portalEnabled: dto.portalEnabled,
+        portalToken,
+      },
+      select: {
+        id: true,
+        portalEnabled: true,
+        portalToken: true,
+      },
+    });
+  }
+
+  async regeneratePortal(id: string, tenantId: string) {
+    const existing = await this.prisma.project.findFirst({
+      where: { id, tenantId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Project not found');
+    }
+
+    const portalToken = randomBytes(32).toString('base64url');
+    return this.prisma.project.update({
+      where: { id },
+      data: { portalToken },
+      select: {
+        id: true,
+        portalEnabled: true,
+        portalToken: true,
+      },
+    });
+  }
+
+  async getPublicPortal(token: string): Promise<PublicClientPortalDto> {
+    if (!token || token.length < 16) {
+      throw new NotFoundException('Client portal not found');
+    }
+
+    const project = await this.prisma.project.findFirst({
+      where: {
+        portalToken: token,
+        portalEnabled: true,
+      },
+      select: {
+        title: true,
+        status: true,
+        tenant: {
+          select: { name: true },
+        },
+        client: {
+          select: { firstName: true, lastName: true },
+        },
+        shoots: {
+          orderBy: { startsAt: 'asc' },
+          select: {
+            title: true,
+            startsAt: true,
+            endsAt: true,
+            location: true,
+          },
+        },
+        deliverables: {
+          orderBy: [{ position: 'asc' }, { dueDate: 'asc' }],
+          select: {
+            title: true,
+            type: true,
+            stage: true,
+            dueDate: true,
+            deliveryUrl: true,
+          },
+        },
+        invoices: {
+          where: { status: { not: InvoiceStatus.VOID } },
+          orderBy: { issuedDate: 'desc' },
+          select: {
+            number: true,
+            status: true,
+            issuedDate: true,
+            dueDate: true,
+            total: true,
+            balanceDue: true,
+            payments: {
+              select: { amount: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!project) {
+      throw new NotFoundException('Client portal not found or disabled');
+    }
+
+    const totalBilledDec = sumMoney(project.invoices.map((inv) => inv.total));
+    const totalPaidDec = sumMoney(
+      project.invoices.flatMap((inv) => inv.payments.map((p) => p.amount)),
+    );
+    const balanceDueDec = totalBilledDec.minus(totalPaidDec).gt(ZERO_DECIMAL)
+      ? totalBilledDec.minus(totalPaidDec)
+      : ZERO_DECIMAL;
+
+    return {
+      studioName: project.tenant.name,
+      projectTitle: project.title,
+      projectStatus: project.status,
+      clientName: [project.client.firstName, project.client.lastName].filter(Boolean).join(' '),
+      shoots: project.shoots.map((s) => ({
+        title: s.title,
+        date: s.startsAt.toISOString(),
+        startTime: s.startsAt.toISOString(),
+        endTime: s.endsAt.toISOString(),
+        location: s.location,
+      })),
+      deliverables: project.deliverables.map((d) => ({
+        title: d.title,
+        type: d.type,
+        stage: d.stage,
+        dueDate: d.dueDate ? d.dueDate.toISOString() : null,
+        deliveryUrl:
+          d.stage === DeliverableStage.CLIENT_PROOFING || d.stage === DeliverableStage.DELIVERED
+            ? d.deliveryUrl
+            : null,
+      })),
+      invoices: project.invoices.map((inv) => {
+        const paid = sumMoney(inv.payments.map((p) => p.amount));
+        return {
+          invoiceNumber: inv.number,
+          status: inv.status,
+          issueDate: inv.issuedDate.toISOString(),
+          dueDate: inv.dueDate.toISOString(),
+          total: new Prisma.Decimal(inv.total).toFixed(2),
+          amountPaid: paid.toFixed(2),
+          balanceDue: new Prisma.Decimal(inv.balanceDue).toFixed(2),
+        };
+      }),
+      financialSummary: {
+        totalBilled: totalBilledDec.toFixed(2),
+        totalPaid: totalPaidDec.toFixed(2),
+        balanceDue: balanceDueDec.toFixed(2),
+      },
     };
   }
 }

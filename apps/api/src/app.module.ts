@@ -21,6 +21,8 @@ import { CommentsModule } from './comments/comments.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { TasksModule } from './tasks/tasks.module';
 import { FinanceModule } from './finance/finance.module';
+import { DeliverablesModule } from './deliverables/deliverables.module';
+import { ProposalsModule } from './proposals/proposals.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './auth/guards/permissions.guard';
 import { PlanGuard } from './auth/guards/plan.guard';
@@ -58,6 +60,8 @@ import { AuditInterceptor } from './common/interceptors/audit.interceptor';
     NotificationsModule,
     TasksModule,
     FinanceModule,
+    DeliverablesModule,
+    ProposalsModule,
   ],
   controllers: [AppController],
   providers: [

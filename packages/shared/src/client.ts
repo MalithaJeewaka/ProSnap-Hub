@@ -2,10 +2,24 @@ import { ClientPlatform } from './enums';
 import {
   ApiErrorResponse,
   AuthTokens,
+  DeliverableRecord,
+  DeliverableSummaryDto,
   ProjectProfitabilityDto,
+  ProposalRecord,
   PublicCallSheetDto,
+  PublicClientPortalDto,
+  PublicProposalDto,
 } from './models';
-import type { UpdateCallSheetInput } from './schemas';
+import type {
+  AcceptProposalInput,
+  CreateDeliverableInput,
+  CreateProposalInput,
+  ListDeliverablesQueryInput,
+  UpdateCallSheetInput,
+  UpdateDeliverableInput,
+  UpdateProjectPortalInput,
+  UpdateProposalInput,
+} from './schemas';
 
 /**
  * Pluggable token persistence contract for Mobile (Expo SecureStore / Keychain),
@@ -69,6 +83,25 @@ export interface LumiClient {
   regenerateCallSheet(shootId: string): Promise<{ callSheetToken: string }>;
   getPublicCallSheet(token: string): Promise<PublicCallSheetDto>;
   getProjectProfitability(projectId: string): Promise<ProjectProfitabilityDto>;
+  listDeliverables(query?: ListDeliverablesQueryInput): Promise<DeliverableRecord[]>;
+  getDeliverableSummary(): Promise<DeliverableSummaryDto>;
+  createDeliverable(payload: CreateDeliverableInput): Promise<DeliverableRecord>;
+  updateDeliverable(id: string, payload: UpdateDeliverableInput): Promise<DeliverableRecord>;
+  deleteDeliverable(id: string): Promise<void>;
+  updateProjectPortal(
+    projectId: string,
+    payload: UpdateProjectPortalInput,
+  ): Promise<{ id: string; portalEnabled: boolean; portalToken: string | null }>;
+  regenerateProjectPortal(projectId: string): Promise<{ portalToken: string }>;
+  getPublicClientPortal(token: string): Promise<PublicClientPortalDto>;
+  listProposals(query?: { status?: string; clientId?: string; search?: string }): Promise<ProposalRecord[]>;
+  getProposal(id: string): Promise<ProposalRecord>;
+  createProposal(payload: CreateProposalInput): Promise<ProposalRecord>;
+  updateProposal(id: string, payload: UpdateProposalInput): Promise<ProposalRecord>;
+  sendProposal(id: string): Promise<ProposalRecord>;
+  deleteProposal(id: string): Promise<void>;
+  getPublicProposal(token: string): Promise<PublicProposalDto>;
+  acceptPublicProposal(token: string, payload: AcceptProposalInput): Promise<PublicProposalDto>;
 }
 
 /**
@@ -268,6 +301,68 @@ export function createLumiClient(config: LumiClientConfig): LumiClient {
     getProjectProfitability: (projectId: string) =>
       request<ProjectProfitabilityDto>(`/projects/${projectId}/profitability`, {
         method: 'GET',
+      }),
+    listDeliverables: (query?: ListDeliverablesQueryInput) =>
+      request<DeliverableRecord[]>('/deliverables', {
+        method: 'GET',
+        query: query as RequestOptions['query'],
+      }),
+    getDeliverableSummary: () =>
+      request<DeliverableSummaryDto>('/deliverables/summary', {
+        method: 'GET',
+      }),
+    createDeliverable: (payload: CreateDeliverableInput) =>
+      request<DeliverableRecord>('/deliverables', {
+        method: 'POST',
+        body: payload,
+      }),
+    updateDeliverable: (id: string, payload: UpdateDeliverableInput) =>
+      request<DeliverableRecord>(`/deliverables/${id}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+    deleteDeliverable: (id: string) =>
+      request<void>(`/deliverables/${id}`, {
+        method: 'DELETE',
+      }),
+    updateProjectPortal: (projectId: string, payload: UpdateProjectPortalInput) =>
+      request<{ id: string; portalEnabled: boolean; portalToken: string | null }>(
+        `/projects/${projectId}/portal`,
+        { method: 'PATCH', body: payload },
+      ),
+    regenerateProjectPortal: (projectId: string) =>
+      request<{ portalToken: string }>(`/projects/${projectId}/portal/regenerate`, {
+        method: 'POST',
+      }),
+    getPublicClientPortal: (token: string) =>
+      request<PublicClientPortalDto>(`/public/portal/${encodeURIComponent(token)}`, {
+        method: 'GET',
+        skipAuthRefresh: true,
+      }),
+    listProposals: (query?: { status?: string; clientId?: string; search?: string }) =>
+      request<ProposalRecord[]>('/proposals', {
+        method: 'GET',
+        query: query as RequestOptions['query'],
+      }),
+    getProposal: (id: string) => request<ProposalRecord>(`/proposals/${id}`, { method: 'GET' }),
+    createProposal: (payload: CreateProposalInput) =>
+      request<ProposalRecord>('/proposals', { method: 'POST', body: payload }),
+    updateProposal: (id: string, payload: UpdateProposalInput) =>
+      request<ProposalRecord>(`/proposals/${id}`, { method: 'PATCH', body: payload }),
+    sendProposal: (id: string) =>
+      request<ProposalRecord>(`/proposals/${id}/send`, { method: 'POST' }),
+    deleteProposal: (id: string) =>
+      request<void>(`/proposals/${id}`, { method: 'DELETE' }),
+    getPublicProposal: (token: string) =>
+      request<PublicProposalDto>(`/public/proposals/${encodeURIComponent(token)}`, {
+        method: 'GET',
+        skipAuthRefresh: true,
+      }),
+    acceptPublicProposal: (token: string, payload: AcceptProposalInput) =>
+      request<PublicProposalDto>(`/public/proposals/${encodeURIComponent(token)}/accept`, {
+        method: 'POST',
+        body: payload,
+        skipAuthRefresh: true,
       }),
   };
 }

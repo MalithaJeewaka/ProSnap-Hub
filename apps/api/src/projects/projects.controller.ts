@@ -16,6 +16,7 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { QuickBookProjectDto } from './dto/quick-book-project.dto';
+import { UpdateProjectPortalDto } from './dto/update-project-portal.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { ProjectsService } from './projects.service';
 
@@ -67,5 +68,21 @@ export class ProjectsController {
   @RequirePermissions(Permission.PROJECTS_DELETE)
   remove(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return this.projectsService.remove(id, req.user.tenantId);
+  }
+
+  @Patch(':id/portal')
+  @RequirePermissions(Permission.PROJECTS_EDIT)
+  updatePortal(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateProjectPortalDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.projectsService.updatePortal(id, req.user.tenantId, dto);
+  }
+
+  @Post(':id/portal/regenerate')
+  @RequirePermissions(Permission.PROJECTS_EDIT)
+  regeneratePortal(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.projectsService.regeneratePortal(id, req.user.tenantId);
   }
 }

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   ClientStatus,
   ClientType,
+  DeliverableStage,
+  DeliverableType,
   EquipmentStatus,
   ExpenseCategory,
   ExpenseStatus,
@@ -371,3 +373,73 @@ export type CreateExpenseInput = z.infer<typeof CreateExpenseSchema>;
 export const UpdateExpenseSchema = CreateExpenseSchema.partial();
 export const updateExpenseSchema = UpdateExpenseSchema;
 export type UpdateExpenseInput = z.infer<typeof UpdateExpenseSchema>;
+
+export const createDeliverableSchema = z.object({
+  projectId: UuidSchema,
+  title: z.string().trim().min(1, 'Title is required').max(200),
+  type: z.nativeEnum(DeliverableType),
+  stage: z.nativeEnum(DeliverableStage).optional().default(DeliverableStage.RAW_BACKUP),
+  assigneeId: UuidSchema.optional().nullable(),
+  dueDate: IsoDateStringSchema.optional().nullable(),
+  deliveryUrl: z.string().trim().url('Must be a valid URL').max(1000).optional().or(z.literal('')),
+  notes: z.string().trim().max(2000).optional().nullable(),
+});
+export const CreateDeliverableSchema = createDeliverableSchema;
+export type CreateDeliverableInput = z.infer<typeof createDeliverableSchema>;
+
+export const updateDeliverableSchema = createDeliverableSchema.omit({ projectId: true }).partial();
+export const UpdateDeliverableSchema = updateDeliverableSchema;
+export type UpdateDeliverableInput = z.infer<typeof updateDeliverableSchema>;
+
+export const listDeliverablesQuerySchema = z.object({
+  projectId: UuidSchema.optional(),
+  stage: z.nativeEnum(DeliverableStage).optional(),
+  assigneeId: UuidSchema.optional(),
+  type: z.nativeEnum(DeliverableType).optional(),
+  overdueOnly: z.coerce.boolean().optional(),
+  search: z.string().trim().max(200).optional(),
+});
+export const ListDeliverablesQuerySchema = listDeliverablesQuerySchema;
+export type ListDeliverablesQueryInput = z.infer<typeof listDeliverablesQuerySchema>;
+
+export const updateProjectPortalSchema = z.object({
+  portalEnabled: z.boolean(),
+});
+export const UpdateProjectPortalSchema = updateProjectPortalSchema;
+export type UpdateProjectPortalInput = z.infer<typeof updateProjectPortalSchema>;
+
+export const proposalItemInputSchema = z.object({
+  name: z.string().trim().min(1, 'Item name is required').max(200),
+  description: z.string().trim().max(1000).optional().nullable(),
+  unitPrice: PositiveMoneyAmountSchema,
+  quantity: z.coerce.number().int().min(1).max(10_000).default(1),
+  isOptional: z.boolean().default(false),
+  isSelected: z.boolean().default(true),
+});
+export type ProposalItemInput = z.infer<typeof proposalItemInputSchema>;
+
+export const createProposalSchema = z.object({
+  clientId: UuidSchema,
+  projectId: UuidSchema.optional().nullable(),
+  title: z.string().trim().min(1, 'Proposal title is required').max(200),
+  validUntil: IsoDateStringSchema.optional().nullable(),
+  contractTerms: z.string().trim().max(10_000).optional().nullable(),
+  depositPercent: z.coerce.number().int().min(0).max(100).default(30),
+  items: z.array(proposalItemInputSchema).min(1, 'At least one item is required'),
+});
+export const CreateProposalSchema = createProposalSchema;
+export type CreateProposalInput = z.infer<typeof createProposalSchema>;
+
+export const updateProposalSchema = createProposalSchema.partial();
+export const UpdateProposalSchema = updateProposalSchema;
+export type UpdateProposalInput = z.infer<typeof updateProposalSchema>;
+
+export const acceptProposalSchema = z.object({
+  selectedOptionalItemIds: z.array(z.string()),
+  signedByName: z.string().trim().min(2, 'Full name is required').max(150),
+  agreedToTerms: z.literal(true, {
+    message: 'You must agree to the contract terms',
+  }),
+});
+export const AcceptProposalSchema = acceptProposalSchema;
+export type AcceptProposalInput = z.infer<typeof acceptProposalSchema>;

@@ -11,6 +11,8 @@ import { useDeleteShoot, Shoot } from "@/features/shoots/api/shoots"
 import { InvoicesList } from "@/features/finance/components/invoices-list"
 import { ExpensesList } from "@/features/finance/components/expenses-list"
 import { ProjectProfitabilityStrip } from "@/features/projects/components/project-profitability-strip"
+import { ProjectDeliverablesTab } from "@/features/deliverables/components/project-deliverables-tab"
+import { SharePortalDialog } from "@/features/projects/components/share-portal-dialog"
 import { CommentsSection } from "@/components/shared/comments-section"
 import { ShootAssignments } from "@/features/shoots/components/shoot-assignments"
 import { ChecklistManager } from "@/features/checklists/components/checklist-manager"
@@ -116,6 +118,7 @@ export default function ProjectDetailsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <SharePortalDialog project={project as any} />
           <Button variant="outline" size="sm" onClick={() => setIsEditDialogOpen(true)}>
             <Edit className="mr-2 h-4 w-4" />
             Edit
@@ -152,6 +155,7 @@ export default function ProjectDetailsPage() {
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="shoots">Shoots</TabsTrigger>
+          <TabsTrigger value="deliverables">Post-Production</TabsTrigger>
           <TabsTrigger value="invoices">Invoices</TabsTrigger>
           <TabsTrigger value="gallery" disabled>Gallery</TabsTrigger>
         </TabsList>
@@ -324,6 +328,10 @@ export default function ProjectDetailsPage() {
                 </div>
             </CardContent>
            </Card>
+        </TabsContent>
+
+        <TabsContent value="deliverables" className="space-y-4">
+          <ProjectDeliverablesTab projectId={projectId} />
         </TabsContent>
 
         <TabsContent value="invoices" className="space-y-6">

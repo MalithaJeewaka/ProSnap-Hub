@@ -172,3 +172,42 @@ export const ClientPlatform = {
   DESKTOP: 'desktop',
 } as const;
 export type ClientPlatform = (typeof ClientPlatform)[keyof typeof ClientPlatform];
+
+export const DeliverableType = {
+  PHOTO_GALLERY: 'PHOTO_GALLERY',
+  HIGHLIGHT_VIDEO: 'HIGHLIGHT_VIDEO',
+  FULL_FILM: 'FULL_FILM',
+  WEDDING_ALBUM: 'WEDDING_ALBUM',
+  PRINTS: 'PRINTS',
+  RAW_BACKUP: 'RAW_BACKUP',
+  OTHER: 'OTHER',
+} as const;
+export type DeliverableType = (typeof DeliverableType)[keyof typeof DeliverableType];
+
+export const DeliverableStage = {
+  RAW_BACKUP: 'RAW_BACKUP',
+  CULLING: 'CULLING',
+  EDITING: 'EDITING',
+  CLIENT_PROOFING: 'CLIENT_PROOFING',
+  ALBUM_PRINTING: 'ALBUM_PRINTING',
+  DELIVERED: 'DELIVERED',
+} as const;
+export type DeliverableStage = (typeof DeliverableStage)[keyof typeof DeliverableStage];
+
+export const DELIVERABLE_STAGES: readonly { value: DeliverableStage; label: string }[] = [
+  { value: DeliverableStage.RAW_BACKUP, label: 'RAW Backup' },
+  { value: DeliverableStage.CULLING, label: 'Culling' },
+  { value: DeliverableStage.EDITING, label: 'Editing' },
+  { value: DeliverableStage.CLIENT_PROOFING, label: 'Client Proofing' },
+  { value: DeliverableStage.ALBUM_PRINTING, label: 'Album & Print' },
+  { value: DeliverableStage.DELIVERED, label: 'Delivered' },
+] as const;
+
+export const ProposalStatus = {
+  DRAFT: 'DRAFT',
+  SENT: 'SENT',
+  ACCEPTED: 'ACCEPTED',
+  DECLINED: 'DECLINED',
+  EXPIRED: 'EXPIRED',
+} as const;
+export type ProposalStatus = (typeof ProposalStatus)[keyof typeof ProposalStatus];
