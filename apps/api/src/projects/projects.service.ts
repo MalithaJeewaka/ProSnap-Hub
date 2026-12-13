@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { InvoiceStatus, type ProjectProfitabilityDto } from '@lumi/shared';
+import { sumMoney, ZERO_DECIMAL } from '../finance/decimal.util';
 import {
   assertOptimisticVersion,
   formatMaybePaginated,
@@ -229,5 +231,58 @@ export class ProjectsService {
     return this.prisma.project.delete({
       where: { id },
     });
+  }
+
+  async getProfitability(id: string, tenantId: string): Promise<ProjectProfitabilityDto> {
+    const project = await this.prisma.project.findFirst({
+      where: { id, tenantId },
+      select: { id: true },
+    });
+    if (!project) {
+      throw new NotFoundException('Project not found');
+    }
+
+    const [invoices, expenses] = await Promise.all([
+      this.prisma.invoice.findMany({
+        where: {
+          projectId: id,
+          tenantId,
+          status: { not: InvoiceStatus.VOID },
+        },
+        select: {
+          total: true,
+          payments: {
+            where: { tenantId },
+            select: { amount: true },
+          },
+        },
+      }),
+      this.prisma.expense.findMany({
+        where: { projectId: id, tenantId },
+        select: { amount: true, status: true },
+      }),
+    ]);
+
+    const totalBilled = sumMoney(invoices.map((inv) => inv.total));
+    const totalCollected = sumMoney(
+      invoices.flatMap((inv) => inv.payments.map((p) => p.amount)),
+    );
+    const totalExpenses = sumMoney(expenses.map((e) => e.amount));
+    const pendingPayouts = sumMoney(
+      expenses.filter((e) => e.status === 'PENDING').map((e) => e.amount),
+    );
+    const netProfit = totalCollected.minus(totalExpenses);
+    const marginPercent = totalCollected.gt(ZERO_DECIMAL)
+      ? netProfit.div(totalCollected).mul(100).toDecimalPlaces(1)
+      : ZERO_DECIMAL;
+
+    return {
+      totalBilled: totalBilled.toFixed(2),
+      totalCollected: totalCollected.toFixed(2),
+      totalExpenses: totalExpenses.toFixed(2),
+      pendingPayouts: pendingPayouts.toFixed(2),
+      netProfit: netProfit.toFixed(2),
+      marginPercent: marginPercent.toFixed(1),
+    };
   }
 }

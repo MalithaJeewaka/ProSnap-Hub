@@ -6,6 +6,7 @@ import {
   ListQueryOptions,
   resolvePaginationParams,
 } from '../../common/utils/pagination.util';
+import { ExpenseStatus as SharedExpenseStatus } from '@lumi/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { toMoney } from '../decimal.util';
 import { CreateExpenseDto, UpdateExpenseDto } from './dto/create-expense.dto';
@@ -39,16 +40,19 @@ export class ExpensesService {
         description: dto.description,
         date: new Date(dto.date),
         projectId: dto.projectId ?? null,
+        status: (dto.status as any) ?? SharedExpenseStatus.PAID,
+        payeeName: dto.payeeName,
         receiptUrl: dto.receiptUrl,
       },
     });
   }
 
-  async findAll(tenantId: string, projectId?: string, query?: ListQueryOptions) {
+  async findAll(tenantId: string, projectId?: string, status?: string, query?: ListQueryOptions) {
     const pagination = resolvePaginationParams(query);
     const where: Prisma.ExpenseWhereInput = {
       tenantId,
       ...(projectId ? { projectId } : {}),
+      ...(status ? { status: status as any } : {}),
     };
 
     if (pagination.search) {
@@ -99,6 +103,8 @@ export class ExpensesService {
         ...(dto.description !== undefined ? { description: dto.description } : {}),
         ...(dto.date !== undefined ? { date: new Date(dto.date) } : {}),
         ...(dto.projectId !== undefined ? { projectId: dto.projectId } : {}),
+        ...(dto.status !== undefined ? { status: dto.status as any } : {}),
+        ...(dto.payeeName !== undefined ? { payeeName: dto.payeeName } : {}),
         ...(dto.receiptUrl !== undefined ? { receiptUrl: dto.receiptUrl } : {}),
         version: { increment: 1 },
       },

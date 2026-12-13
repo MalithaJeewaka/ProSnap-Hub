@@ -41,6 +41,12 @@ export class ProjectsController {
     return this.projectsService.findAll(req.user.tenantId, pagination);
   }
 
+  @Get(':id/profitability')
+  @RequirePermissions(Permission.FINANCE_VIEW)
+  getProfitability(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    return this.projectsService.getProfitability(id, req.user.tenantId);
+  }
+
   @Get(':id')
   @RequirePermissions(Permission.PROJECTS_VIEW)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {

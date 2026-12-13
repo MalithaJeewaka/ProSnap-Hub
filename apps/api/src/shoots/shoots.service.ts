@@ -4,7 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
+import type { PublicCallSheetDto } from '@lumi/shared';
 import {
   assertOptimisticVersion,
   formatMaybePaginated,
@@ -13,6 +15,7 @@ import {
 } from '../common/utils/pagination.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { SAFE_USER_SELECT } from '../users/users.service';
+import { UpdateCallSheetDto } from './dto/update-call-sheet.dto';
 import { AssignUserDto } from './dto/assign-user.dto';
 import { CreateShootDto } from './dto/create-shoot.dto';
 import { UpdateShootDto } from './dto/update-shoot.dto';
@@ -337,5 +340,137 @@ export class ShootsService {
         },
       },
     });
+  }
+
+  async updateCallSheet(id: string, tenantId: string, dto: UpdateCallSheetDto) {
+    const existing = await this.findOne(id, tenantId);
+    const callSheetToken =
+      dto.callSheetEnabled && !existing.callSheetToken
+        ? randomBytes(32).toString('base64url')
+        : existing.callSheetToken;
+
+    return this.prisma.shoot.update({
+      where: { id },
+      data: {
+        callSheetEnabled: dto.callSheetEnabled,
+        locationMapUrl: dto.locationMapUrl,
+        callSheetNotes: dto.callSheetNotes,
+        callSheetToken,
+      },
+      select: {
+        id: true,
+        callSheetEnabled: true,
+        callSheetToken: true,
+        locationMapUrl: true,
+        callSheetNotes: true,
+      },
+    });
+  }
+
+  async regenerateCallSheet(id: string, tenantId: string) {
+    await this.findOne(id, tenantId);
+    const callSheetToken = randomBytes(32).toString('base64url');
+    return this.prisma.shoot.update({
+      where: { id },
+      data: { callSheetToken },
+      select: {
+        id: true,
+        callSheetEnabled: true,
+        callSheetToken: true,
+      },
+    });
+  }
+
+  async getPublicCallSheet(token: string): Promise<PublicCallSheetDto> {
+    if (!token || token.length < 16) {
+      throw new NotFoundException('Call sheet not found');
+    }
+
+    const shoot = await this.prisma.shoot.findFirst({
+      where: {
+        callSheetToken: token,
+        callSheetEnabled: true,
+      },
+      select: {
+        title: true,
+        startsAt: true,
+        endsAt: true,
+        location: true,
+        locationMapUrl: true,
+        callSheetNotes: true,
+        project: {
+          select: {
+            tenant: {
+              select: { name: true },
+            },
+          },
+        },
+        assignments: {
+          select: {
+            role: true,
+            user: {
+              select: {
+                firstName: true,
+                lastName: true,
+              },
+            },
+          },
+        },
+        equipmentAssignments: {
+          where: { checkedInAt: null },
+          select: {
+            equipment: {
+              select: {
+                name: true,
+                category: {
+                  select: { name: true },
+                },
+              },
+            },
+          },
+        },
+        checklists: {
+          select: {
+            items: true,
+          },
+        },
+      },
+    });
+
+    if (!shoot) {
+      throw new NotFoundException('Call sheet not found or disabled');
+    }
+
+    const crew = shoot.assignments.map((a) => ({
+      name: [a.user.firstName, a.user.lastName].filter(Boolean).join(' ') || 'Crew Member',
+      role: a.role,
+    }));
+
+    const equipment = shoot.equipmentAssignments.map((ea) => ({
+      name: ea.equipment.name,
+      category: ea.equipment.category?.name ?? null,
+    }));
+
+    const checklist = shoot.checklists.flatMap((cl) => {
+      const rawItems = Array.isArray(cl.items) ? cl.items : [];
+      return rawItems.map((item: any) => ({
+        label: String(item?.label ?? item?.text ?? item?.title ?? 'Item'),
+        completed: Boolean(item?.completed),
+      }));
+    });
+
+    return {
+      studioName: shoot.project.tenant.name,
+      shootTitle: shoot.title,
+      date: shoot.startsAt.toISOString(),
+      startTime: shoot.startsAt.toISOString(),
+      endTime: shoot.endsAt.toISOString(),
+      location: shoot.location,
+      locationMapUrl: shoot.locationMapUrl,
+      callSheetNotes: shoot.callSheetNotes,
+      crew,
+      equipment,
+      checklist,
+    };
   }
 }

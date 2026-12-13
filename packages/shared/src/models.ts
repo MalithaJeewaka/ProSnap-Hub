@@ -3,6 +3,7 @@ import {
   ClientType,
   EquipmentStatus,
   ExpenseCategory,
+  ExpenseStatus,
   InvoiceStatus,
   MaintenanceStatus,
   MaintenanceType,
@@ -297,10 +298,35 @@ export interface ExpenseRecord {
   amount: string | number;
   description: string | null;
   date: string;
+  status: ExpenseStatus | string;
+  payeeName: string | null;
   projectId: string | null;
   receiptUrl: string | null;
   tenantId: string;
   createdAt: string;
+}
+
+export interface PublicCallSheetDto {
+  studioName: string;
+  shootTitle: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  location: string | null;
+  locationMapUrl: string | null;
+  callSheetNotes: string | null;
+  crew: { name: string; role: string }[];
+  equipment: { name: string; category: string | null }[];
+  checklist: { label: string; completed: boolean }[];
+}
+
+export interface ProjectProfitabilityDto {
+  totalBilled: string;
+  totalCollected: string;
+  totalExpenses: string;
+  pendingPayouts: string;
+  netProfit: string;
+  marginPercent: string;
 }
 
 export interface FinanceStats {

@@ -33,8 +33,9 @@ export class ExpensesController {
     @Request() req: AuthenticatedRequest,
     @Query() pagination: PaginationQueryDto,
     @Query('projectId') projectId?: string,
+    @Query('status') status?: string,
   ) {
-    return this.expensesService.findAll(req.user.tenantId, projectId, pagination);
+    return this.expensesService.findAll(req.user.tenantId, projectId, status, pagination);
   }
 
   @Get(':id')

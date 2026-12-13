@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
-import { ExpenseCategory } from "@lumi/shared";
+import { ExpenseCategory, ExpenseStatus } from "@lumi/shared";
 
 import { useCreateExpense, useUpdateExpense, type Expense } from "../api/expenses";
+import { useProjects } from "@/features/projects/api/projects";
 import { fromDateInputToIso, toDateInputValue } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,11 +58,15 @@ export function CreateExpenseDialog({
 
   const { mutate: createExpense, isPending: isCreating } = useCreateExpense();
   const { mutate: updateExpense, isPending: isUpdating } = useUpdateExpense();
+  const { data: projects } = useProjects();
 
   const [date, setDate] = useState(toDateInputValue());
   const [category, setCategory] = useState<string>("");
   const [amount, setAmount] = useState<string>("");
   const [description, setDescription] = useState<string>("");
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(projectId || "");
+  const [status, setStatus] = useState<string>(ExpenseStatus.PAID);
+  const [payeeName, setPayeeName] = useState<string>("");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,13 +75,19 @@ export function CreateExpenseDialog({
       setCategory(initialData.category);
       setAmount(String(initialData.amount));
       setDescription(initialData.description || "");
+      setSelectedProjectId(projectId ?? initialData.projectId ?? "");
+      setStatus(initialData.status || ExpenseStatus.PAID);
+      setPayeeName(initialData.payeeName || "");
     } else {
       setDate(toDateInputValue());
       setCategory("");
       setAmount("");
       setDescription("");
+      setSelectedProjectId(projectId || "");
+      setStatus(ExpenseStatus.PAID);
+      setPayeeName("");
     }
-  }, [initialData, isOpen]);
+  }, [initialData, isOpen, projectId]);
 
   const handleSubmit = () => {
     const parsedAmount = Number(amount);
@@ -90,7 +101,9 @@ export function CreateExpenseDialog({
       category: category as ExpenseCategory,
       amount: Math.round(parsedAmount * 100) / 100,
       description: description.trim() || undefined,
-      projectId: projectId ?? initialData?.projectId ?? undefined,
+      projectId: projectId ?? (selectedProjectId && selectedProjectId !== "NONE" ? selectedProjectId : null),
+      status: status as ExpenseStatus,
+      payeeName: payeeName.trim() || undefined,
     };
 
     const getErr = (err: unknown, fallback: string) =>
@@ -186,6 +199,53 @@ export function CreateExpenseDialog({
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <Select value={status} onValueChange={setStatus} disabled={isReadOnly}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ExpenseStatus.PAID}>Paid</SelectItem>
+                  <SelectItem value={ExpenseStatus.PENDING}>Pending Payout</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Payee / Crew Name</Label>
+              <Input
+                value={payeeName}
+                onChange={(e) => setPayeeName(e.target.value)}
+                placeholder="e.g. Second Shooter"
+                disabled={isReadOnly}
+              />
+            </div>
+          </div>
+
+          {!projectId && (
+            <div className="space-y-2">
+              <Label>Linked Project (Optional)</Label>
+              <Select
+                value={selectedProjectId || "NONE"}
+                onValueChange={(v) => setSelectedProjectId(v === "NONE" ? "" : v)}
+                disabled={isReadOnly}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="None (General Studio)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NONE">None (General Studio)</SelectItem>
+                  {projects?.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label>Description</Label>

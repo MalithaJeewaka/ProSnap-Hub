@@ -16,6 +16,7 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { AssignUserDto } from './dto/assign-user.dto';
 import { CreateShootDto } from './dto/create-shoot.dto';
+import { UpdateCallSheetDto } from './dto/update-call-sheet.dto';
 import { UpdateShootDto } from './dto/update-shoot.dto';
 import { ShootsService } from './shoots.service';
 
@@ -90,5 +91,24 @@ export class ShootsController {
     @Request() req: AuthenticatedRequest,
   ) {
     return this.shootsService.removeAssignment(id, userId, req.user.tenantId);
+  }
+
+  @Patch(':id/call-sheet')
+  @RequirePermissions(Permission.SHOOTS_MANAGE)
+  updateCallSheet(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateCallSheetDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.shootsService.updateCallSheet(id, req.user.tenantId, dto);
+  }
+
+  @Post(':id/call-sheet/regenerate')
+  @RequirePermissions(Permission.SHOOTS_MANAGE)
+  regenerateCallSheet(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.shootsService.regenerateCallSheet(id, req.user.tenantId);
   }
 }

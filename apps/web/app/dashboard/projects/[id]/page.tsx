@@ -9,6 +9,8 @@ import { toast } from "sonner"
 import { useProject, useDeleteProject } from "@/features/projects/api/projects"
 import { useDeleteShoot, Shoot } from "@/features/shoots/api/shoots"
 import { InvoicesList } from "@/features/finance/components/invoices-list"
+import { ExpensesList } from "@/features/finance/components/expenses-list"
+import { ProjectProfitabilityStrip } from "@/features/projects/components/project-profitability-strip"
 import { CommentsSection } from "@/components/shared/comments-section"
 import { ShootAssignments } from "@/features/shoots/components/shoot-assignments"
 import { ChecklistManager } from "@/features/checklists/components/checklist-manager"
@@ -324,8 +326,15 @@ export default function ProjectDetailsPage() {
            </Card>
         </TabsContent>
 
-        <TabsContent value="invoices" className="space-y-4">
+        <TabsContent value="invoices" className="space-y-6">
+          <ProjectProfitabilityStrip projectId={projectId} />
           <InvoicesList projectId={projectId} />
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+              Project Costs &amp; Crew Payouts
+            </h3>
+            <ExpensesList projectId={projectId} />
+          </div>
         </TabsContent>
 
         {/* Helper Dialogs */}

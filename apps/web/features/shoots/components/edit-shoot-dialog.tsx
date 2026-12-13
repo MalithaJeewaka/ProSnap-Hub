@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ShootAssignments } from "./shoot-assignments"
+import { ShareCallSheetDialog } from "./share-call-sheet-dialog"
 import { ChecklistManager } from "@/features/checklists/components/checklist-manager"
 
 interface EditShootDialogProps {
@@ -118,13 +119,16 @@ export function EditShootDialog({ shoot: initialShoot, open, onOpenChange }: Edi
             <ChecklistManager shootId={shoot.id} />
           </div>
         </Tabs>
-        <DialogFooter>
-          <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="submit" form="edit-shoot-form" disabled={isPending}>
-            {isPending ? "Saving..." : "Save Changes"}
-          </Button>
+        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+          <ShareCallSheetDialog shoot={shoot as any} />
+          <div className="flex gap-2">
+            <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="edit-shoot-form" disabled={isPending}>
+              {isPending ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

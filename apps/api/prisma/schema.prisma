@@ -147,6 +147,10 @@ model Shoot {
   title                String
   description          String?
   location             String?
+  locationMapUrl       String?
+  callSheetToken       String?               @unique
+  callSheetEnabled     Boolean               @default(false)
+  callSheetNotes       String?
   startsAt             DateTime
   endsAt               DateTime
   projectId            String
@@ -618,15 +622,22 @@ model Payment {
   @@map("payments")
 }
 
+enum ExpenseStatus {
+  PENDING
+  PAID
+}
+
 model Expense {
-  id          String   @id @default(uuid())
+  id          String        @id @default(uuid())
   category    String
-  amount      Decimal  @db.Decimal(12, 2)
+  amount      Decimal       @db.Decimal(12, 2)
   description String?
   date        DateTime
+  status      ExpenseStatus @default(PAID)
+  payeeName   String?
 
   projectId String?
-  project   Project? @relation(fields: [projectId], references: [id])
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   receiptUrl String?
 
@@ -639,6 +650,7 @@ model Expense {
 
   @@index([tenantId])
   @@index([projectId])
+  @@index([tenantId, projectId])
   @@index([tenantId, date])
   @@map("expenses")
 }

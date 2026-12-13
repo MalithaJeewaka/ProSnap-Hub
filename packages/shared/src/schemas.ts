@@ -4,6 +4,7 @@ import {
   ClientType,
   EquipmentStatus,
   ExpenseCategory,
+  ExpenseStatus,
   InvoiceStatus,
   MaintenanceStatus,
   MaintenanceType,
@@ -347,14 +348,26 @@ export const CreatePaymentSchema = z.object({
 });
 export type CreatePaymentInput = z.infer<typeof CreatePaymentSchema>;
 
+export const updateCallSheetSchema = z.object({
+  callSheetEnabled: z.boolean(),
+  locationMapUrl: z.string().trim().url('Must be a valid URL').max(1000).optional().or(z.literal('')),
+  callSheetNotes: z.string().trim().max(2000).optional(),
+});
+export const UpdateCallSheetSchema = updateCallSheetSchema;
+export type UpdateCallSheetInput = z.infer<typeof updateCallSheetSchema>;
+
 export const CreateExpenseSchema = z.object({
   category: z.nativeEnum(ExpenseCategory),
   amount: PositiveMoneyAmountSchema,
   description: z.string().trim().max(1000).optional(),
   date: IsoDateStringSchema,
   projectId: UuidSchema.optional().nullable(),
+  status: z.nativeEnum(ExpenseStatus).default(ExpenseStatus.PAID),
+  payeeName: z.string().trim().max(120).optional(),
   receiptUrl: z.string().url().max(1000).optional().or(z.literal('')),
 });
+export const createExpenseSchema = CreateExpenseSchema;
 export type CreateExpenseInput = z.infer<typeof CreateExpenseSchema>;
 export const UpdateExpenseSchema = CreateExpenseSchema.partial();
+export const updateExpenseSchema = UpdateExpenseSchema;
 export type UpdateExpenseInput = z.infer<typeof UpdateExpenseSchema>;

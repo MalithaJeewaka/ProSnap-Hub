@@ -13,7 +13,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { ExpenseCategory } from '@lumi/shared';
+import { ExpenseCategory, ExpenseStatus } from '@lumi/shared';
 
 export class CreateExpenseDto {
   @IsString()
@@ -37,6 +37,16 @@ export class CreateExpenseDto {
   @IsOptional()
   @IsUUID()
   projectId?: string | null;
+
+  @IsOptional()
+  @IsIn(Object.values(ExpenseStatus))
+  status?: string;
+
+  @Transform(({ value }) => (value === '' ? undefined : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  payeeName?: string;
 
   @Transform(({ value }) => (value === '' ? undefined : value))
   @IsOptional()

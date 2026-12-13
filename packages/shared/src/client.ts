@@ -1,5 +1,11 @@
 import { ClientPlatform } from './enums';
-import { ApiErrorResponse, AuthTokens } from './models';
+import {
+  ApiErrorResponse,
+  AuthTokens,
+  ProjectProfitabilityDto,
+  PublicCallSheetDto,
+} from './models';
+import type { UpdateCallSheetInput } from './schemas';
 
 /**
  * Pluggable token persistence contract for Mobile (Expo SecureStore / Keychain),
@@ -50,6 +56,19 @@ export interface LumiClient {
   patch<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T>;
   put<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T>;
   delete<T>(path: string, options?: RequestOptions): Promise<T>;
+  updateCallSheet(
+    shootId: string,
+    payload: UpdateCallSheetInput,
+  ): Promise<{
+    id: string;
+    callSheetEnabled: boolean;
+    callSheetToken: string | null;
+    locationMapUrl: string | null;
+    callSheetNotes: string | null;
+  }>;
+  regenerateCallSheet(shootId: string): Promise<{ callSheetToken: string }>;
+  getPublicCallSheet(token: string): Promise<PublicCallSheetDto>;
+  getProjectProfitability(projectId: string): Promise<ProjectProfitabilityDto>;
 }
 
 /**
@@ -229,5 +248,26 @@ export function createLumiClient(config: LumiClientConfig): LumiClient {
       request<T>(path, { ...options, method: 'PUT', body }),
     delete: <T>(path: string, options?: RequestOptions) =>
       request<T>(path, { ...options, method: 'DELETE' }),
+    updateCallSheet: (shootId: string, payload: UpdateCallSheetInput) =>
+      request<{
+        id: string;
+        callSheetEnabled: boolean;
+        callSheetToken: string | null;
+        locationMapUrl: string | null;
+        callSheetNotes: string | null;
+      }>(`/shoots/${shootId}/call-sheet`, { method: 'PATCH', body: payload }),
+    regenerateCallSheet: (shootId: string) =>
+      request<{ callSheetToken: string }>(`/shoots/${shootId}/call-sheet/regenerate`, {
+        method: 'POST',
+      }),
+    getPublicCallSheet: (token: string) =>
+      request<PublicCallSheetDto>(`/public/call-sheets/${encodeURIComponent(token)}`, {
+        method: 'GET',
+        skipAuthRefresh: true,
+      }),
+    getProjectProfitability: (projectId: string) =>
+      request<ProjectProfitabilityDto>(`/projects/${projectId}/profitability`, {
+        method: 'GET',
+      }),
   };
 }
