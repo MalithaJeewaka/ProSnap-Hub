@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { format } from "date-fns"
 import api from "@/lib/api"
 import { useUsers } from "@/features/users/api/users"
 import { useAssignUser, useRemoveAssignment, Shoot } from "@/features/shoots/api/shoots"
@@ -16,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Trash2, UserPlus } from "lucide-react"
+import { AlertTriangle, Trash2, UserPlus } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { getInitials, formatPersonName } from "@/lib/dates"
 
@@ -31,15 +32,33 @@ export interface PendingShootAssignment {
   }
 }
 
+interface CrewConflict {
+  userId: string
+  shootId: string
+  shootTitle: string
+  startsAt: string
+  endsAt: string
+}
+
+function formatConflictWindow(conflict: CrewConflict) {
+  try {
+    return `${format(new Date(conflict.startsAt), "h:mm a")} – ${format(new Date(conflict.endsAt), "h:mm a")}`
+  } catch {
+    return ""
+  }
+}
+
 interface ShootAssignmentsProps {
   // Mode 1: Edit existing shoot (use mutation)
   shoot?: Shoot 
   // Mode 2: Create new shoot (controlled input)
   value?: PendingShootAssignment[]
   onChange?: (assignments: PendingShootAssignment[]) => void
+  startsAt?: string
+  endsAt?: string
 }
 
-export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmentsProps) {
+export function ShootAssignments({ shoot, value = [], onChange, startsAt, endsAt }: ShootAssignmentsProps) {
   const { user } = useAuthStore()
   const canManageShoots = hasPermissions(user?.roles, [Permission.SHOOTS_MANAGE])
   const { data: users } = useUsers({ enabled: canManageShoots })
@@ -49,17 +68,24 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
   const [selectedUserId, setSelectedUserId] = useState<string>("")
   const [selectedRole, setSelectedRole] = useState<string>("Photographer")
 
-  // Fetch availability if we have dates
-  const { data: busyUsers } = useQuery({
-      queryKey: ['availability', shoot?.startsAt, shoot?.endsAt],
+  const effectiveStart = shoot?.startsAt ?? startsAt
+  const effectiveEnd = shoot?.endsAt ?? endsAt
+
+  // Fetch crew availability conflicts using the shoot's live date/time window
+  const { data: busyUsers } = useQuery<CrewConflict[]>({
+      queryKey: ['crew-availability', effectiveStart, effectiveEnd, shoot?.id],
       queryFn: async () => {
-          if (!shoot?.startsAt || !shoot.endsAt) return [];
-          const res = await api.get('/shoots/availability', { 
-              params: { start: shoot.startsAt, end: shoot.endsAt } 
+          if (!effectiveStart || !effectiveEnd) return [];
+          const res = await api.get<CrewConflict[]>('/shoots/crew-availability', { 
+              params: {
+                start: effectiveStart,
+                end: effectiveEnd,
+                ...(shoot?.id ? { excludeShootId: shoot.id } : {}),
+              } 
           });
           return res.data;
       },
-      enabled: canManageShoots && !!shoot?.startsAt && !!shoot?.endsAt
+      enabled: canManageShoots && !!effectiveStart && !!effectiveEnd
   });
 
   // Determine current assignments based on mode
@@ -134,7 +160,9 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
         {currentAssignments.length === 0 && (
             <p className="text-sm text-muted-foreground italic">No staff assigned yet.</p>
         )}
-        {currentAssignments.map((assignment) => (
+        {currentAssignments.map((assignment) => {
+          const conflict = busyUsers?.find((b) => b.userId === assignment.userId)
+          return (
           <div key={assignment.userId} className="flex items-center justify-between p-2 rounded-md bg-muted/50">
             <div className="flex items-center gap-3">
                <Avatar className="h-8 w-8">
@@ -143,6 +171,12 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
                <div>
                  <p className="text-sm font-medium">{formatPersonName(assignment.user)}</p>
                  <p className="text-xs text-muted-foreground">{assignment.role}</p>
+                 {conflict && (
+                   <p className="text-xs text-destructive flex items-center gap-1 mt-0.5">
+                     <AlertTriangle className="h-3 w-3 shrink-0" />
+                     Conflict: &ldquo;{conflict.shootTitle}&rdquo; ({formatConflictWindow(conflict)})
+                   </p>
+                 )}
                </div>
             </div>
             {canManageShoots && (
@@ -158,7 +192,8 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
               </Button>
             )}
           </div>
-        ))}
+          )
+        })}
       </div>
       
       {/* Add Assignment */}
@@ -190,10 +225,10 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
                          <SelectItem value="none" disabled>No users with this role</SelectItem>
                     )}
                     {filteredUsers?.map(user => {
-                        const busyInfo = busyUsers?.find((b: any) => b.userId === user.id);
+                        const busyInfo = busyUsers?.find((b) => b.userId === user.id);
                         return (
-                            <SelectItem key={user.id} value={user.id} disabled={!!busyInfo} className={busyInfo ? 'opacity-50' : ''}>
-                                {formatPersonName(user)} {busyInfo ? `(Busy: ${busyInfo.shootTitle})` : ''}
+                            <SelectItem key={user.id} value={user.id} disabled={!!busyInfo} className={busyInfo ? 'opacity-60 text-destructive' : ''}>
+                                {formatPersonName(user)} {busyInfo ? `(Conflict: ${busyInfo.shootTitle} ${formatConflictWindow(busyInfo)})` : ''}
                             </SelectItem>
                         )
                     })}

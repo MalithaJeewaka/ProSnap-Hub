@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
@@ -72,6 +73,7 @@ export interface ShootFormProps {
   isSubmitting?: boolean
   showStatus?: boolean
   formId?: string
+  onTimeWindowChange?: (window: { startsAt?: string; endsAt?: string }) => void
 }
 
 export function ShootForm({
@@ -79,6 +81,7 @@ export function ShootForm({
   onSubmit,
   showStatus = false,
   formId = "shoot-form",
+  onTimeWindowChange,
 }: ShootFormProps) {
   const form = useForm<ShootFormValues>({
     resolver: zodResolver(formSchema),
@@ -93,6 +96,32 @@ export function ShootForm({
       ...defaultValues,
     },
   })
+
+  const dateFrom = form.watch("dateRange.from")
+  const dateTo = form.watch("dateRange.to")
+  const startTimeVal = form.watch("startTime")
+  const endTimeVal = form.watch("endTime")
+
+  useEffect(() => {
+    if (!onTimeWindowChange) return
+    if (
+      dateFrom instanceof Date &&
+      !Number.isNaN(dateFrom.getTime()) &&
+      timeRegex.test(startTimeVal || "") &&
+      timeRegex.test(endTimeVal || "")
+    ) {
+      const { start, end } = combineDateTime({
+        dateRange: { from: dateFrom, to: dateTo },
+        startTime: startTimeVal,
+        endTime: endTimeVal,
+      })
+      if (end > start) {
+        onTimeWindowChange({ startsAt: start.toISOString(), endsAt: end.toISOString() })
+        return
+      }
+    }
+    onTimeWindowChange({ startsAt: undefined, endsAt: undefined })
+  }, [dateFrom, dateTo, startTimeVal, endTimeVal, onTimeWindowChange])
 
   return (
     <Form {...form}>

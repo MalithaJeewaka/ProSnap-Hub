@@ -33,6 +33,7 @@ export function CreateShootDialog({ projectId }: CreateShootDialogProps) {
   const [activeTab, setActiveTab] = useState("details")
   const [assignments, setAssignments] = useState<PendingShootAssignment[]>([])
   const [pendingChecklists, setPendingChecklists] = useState<Checklist[]>([])
+  const [timeWindow, setTimeWindow] = useState<{ startsAt?: string; endsAt?: string }>({})
   const { mutate: createShoot, isPending } = useCreateShoot()
 
   function onSubmit(values: ShootFormValues) {
@@ -94,6 +95,7 @@ export function CreateShootDialog({ projectId }: CreateShootDialogProps) {
                     formId="create-shoot-form"
                     onSubmit={onSubmit} 
                     isSubmitting={isPending} 
+                    onTimeWindowChange={setTimeWindow}
                 />
             </div>
             
@@ -101,6 +103,8 @@ export function CreateShootDialog({ projectId }: CreateShootDialogProps) {
                 <ShootAssignments 
                     value={assignments} 
                     onChange={setAssignments}
+                    startsAt={timeWindow.startsAt}
+                    endsAt={timeWindow.endsAt}
                 />
             </div>
 

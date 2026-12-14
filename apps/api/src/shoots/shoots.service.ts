@@ -140,8 +140,8 @@ export class ShootsService {
           deletedAt: null,
           project: { tenantId },
           id: excludeShootId ? { not: excludeShootId } : undefined,
-          startsAt: { lte: endsAt },
-          endsAt: { gte: startsAt },
+          startsAt: { lt: endsAt },
+          endsAt: { gt: startsAt },
         },
       },
       include: { shoot: { select: { title: true } } },
@@ -309,6 +309,12 @@ export class ShootsService {
     const nextStartsAtStr = updateShootDto.startsAt ?? existing.startsAt.toISOString();
     const nextEndsAtStr = updateShootDto.endsAt ?? existing.endsAt.toISOString();
     const { start, end } = this.parseValidDateRange(nextStartsAtStr, nextEndsAtStr);
+
+    if (updateShootDto.startsAt !== undefined || updateShootDto.endsAt !== undefined) {
+      for (const assignment of existing.assignments ?? []) {
+        await this.validateAssignmentConflict(tenantId, assignment.userId, start, end, id);
+      }
+    }
 
     const {
       assignments: _ignoredAssignments,

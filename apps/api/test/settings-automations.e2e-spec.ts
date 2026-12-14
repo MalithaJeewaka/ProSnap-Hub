@@ -117,6 +117,11 @@ describe('Studio Settings & Lifecycle Automations (e2e)', () => {
     },
     user: {
       findMany: jest.fn(async ({ where }: any) => {
+        if (where?.id?.in) {
+          return [userOwnerA, userMemberA, userOwnerB].filter(
+            (u) => where.id.in.includes(u.id) && (!where?.tenantId || u.tenantId === where.tenantId),
+          );
+        }
         const email = typeof where?.email === 'string' ? where.email : where?.email?.equals;
         if (email?.toLowerCase() === userOwnerA.email) return [userOwnerA];
         if (email?.toLowerCase() === userMemberA.email) return [userMemberA];
@@ -150,12 +155,45 @@ describe('Studio Settings & Lifecycle Automations (e2e)', () => {
     shoot: {
       findFirst: jest.fn(async ({ where }: any) => {
         if (where?.id === shootAId && where?.project?.tenantId === tenantAId) {
-          return { id: shootAId, projectId: projectAId, title: 'Morning Shoot' };
+          return {
+            id: shootAId,
+            projectId: projectAId,
+            title: 'Morning Shoot',
+            startsAt: new Date('2026-12-20T09:00:00Z'),
+            endsAt: new Date('2026-12-20T13:00:00Z'),
+            version: 1,
+            assignments: [{ userId: memberAId }],
+          };
         }
         return null;
       }),
+      update: jest.fn(async ({ data }: any) => ({ id: shootAId, ...data })),
+    },
+    client: {
+      create: jest.fn(async ({ data }: any) => ({ id: 'client-qb-1', ...data })),
+    },
+    project: {
+      create: jest.fn(async ({ data }: any) => ({ id: 'proj-qb-1', ...data })),
     },
     assignment: {
+      findFirst: jest.fn(async ({ where }: any) => {
+        // Verify strict lt/gt boundary operators are used (back-to-back shoots must NOT conflict)
+        const existingStart = new Date('2026-12-20T09:00:00Z');
+        const existingEnd = new Date('2026-12-20T13:00:00Z');
+        const reqEnd = where?.shoot?.startsAt?.lt as Date | undefined;
+        const reqStart = where?.shoot?.endsAt?.gt as Date | undefined;
+        if (!reqStart || !reqEnd) return null;
+        const overlaps = existingStart < reqEnd && existingEnd > reqStart;
+        const targetUsers = where?.userId?.in ? where.userId.in : [where?.userId];
+        if (overlaps && targetUsers.includes(memberAId)) {
+          return {
+            userId: memberAId,
+            shoot: { title: 'Morning Wedding' },
+            user: { firstName: 'Maya', lastName: 'Member', email: 'member@alpha.studio' },
+          };
+        }
+        return null;
+      }),
       findMany: jest.fn(async ({ where }: any) => {
         if (where?.shoot?.project?.tenantId === tenantAId) {
           return [
@@ -304,6 +342,42 @@ describe('Studio Settings & Lifecycle Automations (e2e)', () => {
       shootId: shootAId,
       shootTitle: 'Morning Wedding',
     });
+
+    // Rescheduling shoot into overlapping window triggers 409 Conflict
+    await request(app.getHttpServer())
+      .patch(`/api/v1/shoots/${shootAId}`)
+      .set('Authorization', `Bearer ${ownerTokenA}`)
+      .send({
+        startsAt: '2026-12-20T10:00:00.000Z',
+        endsAt: '2026-12-20T14:00:00.000Z',
+      })
+      .expect(409);
+
+    // Back-to-back shoot (starts exactly at 13:00 when previous ends at 13:00) does NOT conflict
+    await request(app.getHttpServer())
+      .patch(`/api/v1/shoots/${shootAId}`)
+      .set('Authorization', `Bearer ${ownerTokenA}`)
+      .send({
+        startsAt: '2026-12-20T13:00:00.000Z',
+        endsAt: '2026-12-20T17:00:00.000Z',
+      })
+      .expect(200);
+
+    // Quick Book with conflicting crew member triggers 409 Conflict
+    await request(app.getHttpServer())
+      .post('/api/v1/projects/quick-book')
+      .set('Authorization', `Bearer ${ownerTokenA}`)
+      .send({
+        title: 'Conflicting Quick Book',
+        newClient: { name: 'Overlap Client' },
+        initialShoot: {
+          date: '2026-12-20',
+          startTime: '15:00',
+          endTime: '17:00',
+          assigneeIds: [memberAId],
+        },
+      })
+      .expect(409);
   });
 
   it('Bulk shoot equipment checkout-all and checkin-all update reserved gear transactionally and block cross-tenant', async () => {

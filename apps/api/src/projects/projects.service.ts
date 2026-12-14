@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -120,6 +121,31 @@ export class ProjectsService {
           });
           if (validUsers.length !== assigneeIds.length) {
             throw new BadRequestException('One or more assigned staff members do not belong to this studio');
+          }
+
+          const crewConflict = await tx.assignment.findFirst({
+            where: {
+              userId: { in: assigneeIds },
+              deletedAt: null,
+              shoot: {
+                deletedAt: null,
+                project: { tenantId },
+                startsAt: { lt: endsAt },
+                endsAt: { gt: startsAt },
+              },
+            },
+            include: {
+              shoot: { select: { title: true } },
+              user: { select: { firstName: true, lastName: true, email: true } },
+            },
+          });
+          if (crewConflict) {
+            const crewName =
+              [crewConflict.user.firstName, crewConflict.user.lastName].filter(Boolean).join(' ') ||
+              crewConflict.user.email;
+            throw new ConflictException(
+              `${crewName} is already assigned to "${crewConflict.shoot.title}" during this time.`,
+            );
           }
         }
 

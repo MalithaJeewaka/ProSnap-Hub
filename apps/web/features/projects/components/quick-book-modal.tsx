@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
 import axios from "axios";
 import { toast } from "sonner";
-import { Calendar, Plus, UserPlus, Sparkles } from "lucide-react";
+import { AlertTriangle, Calendar, Plus, UserPlus, Sparkles } from "lucide-react";
 
+import api from "@/lib/api";
 import { useQuickBookProject } from "../api/projects";
 import { useClients } from "@/features/clients/api/clients";
 import { useUsers } from "@/features/users/api/users";
@@ -73,6 +76,22 @@ export function QuickBookModal({
     date && startTime ? new Date(`${date}T${startTime}:00`).toISOString() : undefined;
   const shootEndIso =
     date && endTime ? new Date(`${date}T${endTime}:00`).toISOString() : undefined;
+
+  const { data: crewConflicts = [] } = useQuery<
+    Array<{ userId: string; shootId: string; shootTitle: string; startsAt: string; endsAt: string }>
+  >({
+    queryKey: ["crew-availability", shootStartIso, shootEndIso],
+    queryFn: async () => {
+      if (!shootStartIso || !shootEndIso) return [];
+      const { data } = await api.get("/shoots/crew-availability", {
+        params: { start: shootStartIso, end: shootEndIso },
+      });
+      return data;
+    },
+    enabled: isOpen && mode === "single" && Boolean(shootStartIso && shootEndIso),
+  });
+
+  const selectedCrewConflicts = crewConflicts.filter((c) => assigneeIds.includes(c.userId));
 
   const toggleAssignee = (id: string, checked: boolean) => {
     setAssigneeIds((prev) =>
@@ -291,21 +310,47 @@ export function QuickBookModal({
               {users && users.length > 0 && (
                 <div className="space-y-1.5">
                   <Label className="text-xs">Assign Crew</Label>
-                  <div className="grid grid-cols-2 gap-1.5 max-h-28 overflow-y-auto">
-                    {users.map((u) => (
-                      <label
-                        key={u.id}
-                        className="flex items-center gap-2 text-xs p-1.5 rounded border bg-background cursor-pointer"
-                      >
-                        <Checkbox
-                          checked={assigneeIds.includes(u.id)}
-                          onCheckedChange={(checked) =>
-                            toggleAssignee(u.id, checked === true)
-                          }
-                        />
-                        <span className="truncate">{formatPersonName(u)}</span>
-                      </label>
-                    ))}
+                  {selectedCrewConflicts.length > 0 && (
+                    <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                      <span>
+                        {selectedCrewConflicts.length} selected crew member(s) already booked during this time window. Uncheck them or change the time.
+                      </span>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto">
+                    {users.map((u) => {
+                      const conflict = crewConflicts.find((c) => c.userId === u.id);
+                      const isChecked = assigneeIds.includes(u.id);
+                      const windowText = conflict
+                        ? `${format(new Date(conflict.startsAt), "h:mm a")} – ${format(new Date(conflict.endsAt), "h:mm a")}`
+                        : "";
+                      return (
+                        <label
+                          key={u.id}
+                          className={`flex items-start gap-2 text-xs p-1.5 rounded border bg-background ${
+                            conflict ? "border-destructive/40 bg-destructive/5 opacity-80" : "cursor-pointer"
+                          }`}
+                        >
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={isChecked}
+                            disabled={Boolean(conflict) && !isChecked}
+                            onCheckedChange={(checked) =>
+                              toggleAssignee(u.id, checked === true)
+                            }
+                          />
+                          <div className="min-w-0 flex-1">
+                            <span className="truncate block font-medium">{formatPersonName(u)}</span>
+                            {conflict && (
+                              <span className="text-[11px] text-destructive block leading-tight">
+                                Conflict: {conflict.shootTitle} ({windowText})
+                              </span>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               )}
