@@ -47,6 +47,8 @@ export default function Client360Page() {
   const { user } = useAuthStore();
   const canViewFinance = hasPermissions(user?.roles, [Permission.FINANCE_VIEW]);
   const canManageFinance = hasPermissions(user?.roles, [Permission.FINANCE_MANAGE]);
+  const canManageClients = hasPermissions(user?.roles, [Permission.CLIENTS_MANAGE]);
+  const canCreateProjects = hasPermissions(user?.roles, [Permission.PROJECTS_CREATE]);
   const id = params.id as string;
 
   const { data: overview, isLoading, error } = useQuery({
@@ -163,22 +165,26 @@ export default function Client360Page() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() => router.push(`/dashboard/projects/new?clientId=${client.id}`)}
-          >
-            <FolderPlus className="mr-2 h-4 w-4" /> + New Project
-          </Button>
+          {canCreateProjects && (
+            <Button
+              variant="outline"
+              onClick={() => router.push(`/dashboard/projects/new?clientId=${client.id}`)}
+            >
+              <FolderPlus className="mr-2 h-4 w-4" /> + New Project
+            </Button>
+          )}
           {canManageFinance && (
             <Button onClick={() => setIsInvoiceOpen(true)}>
               <FilePlus className="mr-2 h-4 w-4" /> + New Invoice
             </Button>
           )}
-          <Link href={`/dashboard/clients/${client.id}/edit`}>
-            <Button variant="outline">
-              <Edit className="mr-2 h-4 w-4" /> Edit
-            </Button>
-          </Link>
+          {canManageClients && (
+            <Link href={`/dashboard/clients/${client.id}/edit`}>
+              <Button variant="outline">
+                <Edit className="mr-2 h-4 w-4" /> Edit
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -285,48 +291,54 @@ export default function Client360Page() {
                           {[c.email, c.phone].filter(Boolean).join(' • ') || 'No contact info'}
                         </p>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Remove contact"
-                        onClick={() => removeContactMutation.mutate(c.id)}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      {canManageClients && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Remove contact"
+                          onClick={() => removeContactMutation.mutate(c.id)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      )}
                     </div>
                   ))}
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t">
-                <Input
-                  placeholder="Name *"
-                  value={contactName}
-                  onChange={(e) => setContactName(e.target.value)}
-                />
-                <Input
-                  placeholder="Role (e.g. Groom, AP)"
-                  value={contactRole}
-                  onChange={(e) => setContactRole(e.target.value)}
-                />
-                <Input
-                  placeholder="Email"
-                  value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
-                />
-                <Input
-                  placeholder="Phone"
-                  value={contactPhone}
-                  onChange={(e) => setContactPhone(e.target.value)}
-                />
-              </div>
-              <Button
-                size="sm"
-                disabled={!contactName.trim() || addContactMutation.isPending}
-                onClick={() => addContactMutation.mutate()}
-              >
-                <UserPlus className="mr-1.5 h-4 w-4" /> Add Contact
-              </Button>
+              {canManageClients && (
+                <>
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t">
+                    <Input
+                      placeholder="Name *"
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
+                    />
+                    <Input
+                      placeholder="Role (e.g. Groom, AP)"
+                      value={contactRole}
+                      onChange={(e) => setContactRole(e.target.value)}
+                    />
+                    <Input
+                      placeholder="Email"
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                    />
+                    <Input
+                      placeholder="Phone"
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={!contactName.trim() || addContactMutation.isPending}
+                    onClick={() => addContactMutation.mutate()}
+                  >
+                    <UserPlus className="mr-1.5 h-4 w-4" /> Add Contact
+                  </Button>
+                </>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -482,17 +494,21 @@ export default function Client360Page() {
               <CardTitle>Add Studio Note</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <Textarea
-                placeholder="Write a note about this client..."
-                value={noteContent}
-                onChange={(e) => setNoteContent(e.target.value)}
-              />
-              <Button
-                disabled={!noteContent.trim() || addNoteMutation.isPending}
-                onClick={() => addNoteMutation.mutate(noteContent.trim())}
-              >
-                <Plus className="mr-1.5 h-4 w-4" /> Save Note
-              </Button>
+              {canManageClients && (
+                <>
+                  <Textarea
+                    placeholder="Write a note about this client..."
+                    value={noteContent}
+                    onChange={(e) => setNoteContent(e.target.value)}
+                  />
+                  <Button
+                    disabled={!noteContent.trim() || addNoteMutation.isPending}
+                    onClick={() => addNoteMutation.mutate(noteContent.trim())}
+                  >
+                    <Plus className="mr-1.5 h-4 w-4" /> Save Note
+                  </Button>
+                </>
+              )}
               <div className="space-y-2 pt-3 border-t">
                 {client.notes.map((n: any) => (
                   <div key={n.id} className="p-3 rounded-md bg-muted/40 text-sm">

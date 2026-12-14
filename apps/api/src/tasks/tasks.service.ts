@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { TaskStatus } from '@lumi/shared';
+import { Permission, TaskStatus, hasPermissions, isAssignedOnlyUser, type AuthUser } from '@lumi/shared';
 import {
   formatMaybePaginated,
   ListQueryOptions,
@@ -88,7 +88,7 @@ export class TasksService {
   }
 
   async findAll(
-    user: { id: string; tenantId: string },
+    user: AuthUser,
     query: {
       projectId?: string;
       shootId?: string;
@@ -102,8 +102,13 @@ export class TasksService {
 
     if (query.projectId) where.projectId = query.projectId;
     if (query.shootId) where.shootId = query.shootId;
-    if (query.assigneeId === 'me') where.assigneeId = user.id;
-    else if (query.assigneeId) where.assigneeId = query.assigneeId;
+    if (isAssignedOnlyUser(user.roles)) {
+      where.assigneeId = user.id;
+    } else if (query.assigneeId === 'me') {
+      where.assigneeId = user.id;
+    } else if (query.assigneeId) {
+      where.assigneeId = query.assigneeId;
+    }
 
     if (query.status) where.status = query.status;
     if (pagination.search) {
@@ -130,7 +135,7 @@ export class TasksService {
     return formatMaybePaginated(items, total, pagination);
   }
 
-  async update(id: string, updateDto: UpdateTaskDto, user: { id: string; tenantId: string }) {
+  async update(id: string, updateDto: UpdateTaskDto, user: AuthUser) {
     const existing = await this.prisma.task.findFirst({
       where: { id, tenantId: user.tenantId },
     });
@@ -138,9 +143,23 @@ export class TasksService {
       throw new NotFoundException('Task not found');
     }
 
+    const canManageTasks = hasPermissions(user.roles, [Permission.TASKS_MANAGE]);
+    const assignedOnly = isAssignedOnlyUser(user.roles);
+    if (assignedOnly || !canManageTasks) {
+      if (existing.assigneeId !== user.id) {
+        throw new ForbiddenException('You can only update tasks assigned to you');
+      }
+      const { status, ...otherFields } = updateDto;
+      const hasDisallowedFields = Object.values(otherFields).some((v) => v !== undefined);
+      if (hasDisallowedFields) {
+        throw new ForbiddenException('You can only update the status of tasks assigned to you');
+      }
+    }
+
     await this.assertRelationsBelongToTenant(updateDto, user.tenantId);
 
-    const { dueDate, ...rest } = updateDto;
+    const { dueDate, ...rest } =
+      assignedOnly || !canManageTasks ? { status: updateDto.status } : updateDto;
 
     const updatedTask = await this.prisma.task.update({
       where: { id },

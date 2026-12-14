@@ -9,7 +9,7 @@ import {
   Query,
   Request,
 } from '@nestjs/common';
-import { Permission } from '@lumi/shared';
+import { Permission, isAssignedOnlyUser } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import {
@@ -26,19 +26,22 @@ export class DeliverablesController {
   @Get('summary')
   @RequirePermissions(Permission.DELIVERABLES_VIEW)
   getSummary(@Request() req: AuthenticatedRequest, @Query('assigneeId') assigneeId?: string) {
-    return this.deliverablesService.getSummary(req.user.tenantId, assigneeId);
+    const forcedAssigneeId = isAssignedOnlyUser(req.user.roles) ? req.user.id : assigneeId;
+    return this.deliverablesService.getSummary(req.user.tenantId, forcedAssigneeId);
   }
 
   @Get()
   @RequirePermissions(Permission.DELIVERABLES_VIEW)
   findAll(@Request() req: AuthenticatedRequest, @Query() query: ListDeliverablesQueryDto) {
-    return this.deliverablesService.findAll(req.user.tenantId, query);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.deliverablesService.findAll(req.user.tenantId, query, assignedUserId);
   }
 
   @Post()
   @RequirePermissions(Permission.DELIVERABLES_MANAGE)
   create(@Request() req: AuthenticatedRequest, @Body() dto: CreateDeliverableDto) {
-    return this.deliverablesService.create(req.user.tenantId, dto);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.deliverablesService.create(req.user.tenantId, dto, assignedUserId);
   }
 
   @Patch(':id')
@@ -48,12 +51,14 @@ export class DeliverablesController {
     @Request() req: AuthenticatedRequest,
     @Body() dto: UpdateDeliverableDto,
   ) {
-    return this.deliverablesService.update(id, req.user.tenantId, dto);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.deliverablesService.update(id, req.user.tenantId, dto, assignedUserId);
   }
 
   @Delete(':id')
   @RequirePermissions(Permission.DELIVERABLES_MANAGE)
   remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
-    return this.deliverablesService.remove(id, req.user.tenantId);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.deliverablesService.remove(id, req.user.tenantId, assignedUserId);
   }
 }

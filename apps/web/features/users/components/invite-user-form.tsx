@@ -8,7 +8,7 @@ import axios from "axios"
 import { toast } from "sonner"
 import { Copy, Loader2 } from "lucide-react"
 import { z } from "zod"
-import { Role, TenantAssignableRoleSchema, isExecutiveRole, type InviteStaffInput } from "@lumi/shared"
+import { ROLE_METADATA, Role, TENANT_ASSIGNABLE_ROLES, TenantAssignableRoleSchema, isExecutiveRole, type InviteStaffInput } from "@lumi/shared"
 import { useAuthStore } from "@/store/use-auth-store"
 
 import { Button } from "@/components/ui/button"
@@ -24,7 +24,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { usersApi, ASSIGNABLE_ROLE_OPTIONS, type InviteResult } from "../api/users"
+import { usersApi, type InviteResult } from "../api/users"
 
 const InviteFormSchema = z.object({
   email: z.string().trim().email(),
@@ -47,7 +47,7 @@ export function InviteUserForm() {
     formState: { errors },
   } = useForm<InviteStaffInput>({
     resolver: zodResolver(InviteFormSchema),
-    defaultValues: { email: "", roles: ["MEMBER"] },
+    defaultValues: { email: "", roles: [Role.PHOTOGRAPHER] },
   })
 
   const selectedRoles = watch("roles") || []
@@ -74,7 +74,7 @@ export function InviteUserForm() {
     setOpen(value)
     if (!value) {
       setInvite(null)
-      reset({ email: "", roles: ["MEMBER"] })
+      reset({ email: "", roles: [Role.PHOTOGRAPHER] })
     }
   }
 
@@ -93,7 +93,7 @@ export function InviteUserForm() {
       <DialogTrigger asChild>
         <Button>Invite Member</Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[460px]">
+      <DialogContent className="sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle>Invite Staff Member</DialogTitle>
           <DialogDescription>
@@ -129,19 +129,31 @@ export function InviteUserForm() {
 
             <div className="grid gap-2">
               <Label>Assign Roles</Label>
-              <div className="grid grid-cols-2 gap-2 border p-3 rounded-md">
-                {ASSIGNABLE_ROLE_OPTIONS.filter((r) => isOwner || !isExecutiveRole(r.id)).map((role) => (
-                  <div key={role.id} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={`invite-role-${role.id}`}
-                      checked={selectedRoles.includes(role.id as never)}
-                      onCheckedChange={(checked) => handleRoleChange(role.id, checked === true)}
-                    />
-                    <Label htmlFor={`invite-role-${role.id}`} className="cursor-pointer text-sm font-normal">
-                      {role.label}
-                    </Label>
-                  </div>
-                ))}
+              <div className="max-h-[300px] overflow-y-auto space-y-2 border p-3 rounded-md">
+                {TENANT_ASSIGNABLE_ROLES.filter((roleId) => isOwner || !isExecutiveRole(roleId)).map((roleId) => {
+                  const meta = ROLE_METADATA[roleId]
+                  return (
+                    <label
+                      key={roleId}
+                      htmlFor={`invite-role-${roleId}`}
+                      className="flex items-start gap-3 rounded-md border p-2.5 cursor-pointer hover:bg-muted/40 transition-colors"
+                    >
+                      <Checkbox
+                        id={`invite-role-${roleId}`}
+                        className="mt-0.5"
+                        checked={selectedRoles.includes(roleId as never)}
+                        onCheckedChange={(checked) => handleRoleChange(roleId, checked === true)}
+                      />
+                      <div className="space-y-0.5">
+                        <div className="text-sm font-medium leading-none">{meta.label}</div>
+                        <p className="text-xs text-muted-foreground">{meta.summary}</p>
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                          {meta.confidentialityNote}
+                        </p>
+                      </div>
+                    </label>
+                  )
+                })}
               </div>
               {errors.roles && <p className="text-xs text-destructive">{errors.roles.message}</p>}
             </div>

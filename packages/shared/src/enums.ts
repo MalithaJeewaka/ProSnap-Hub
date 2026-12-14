@@ -22,20 +22,83 @@ export type Role = (typeof Role)[keyof typeof Role];
 
 /**
  * Roles that a Tenant Owner/Admin is allowed to assign within their studio.
- * Explicitly excludes SUPER_ADMIN (platform) and CLIENT (clients use magic-link portals/proposals).
+ * Explicitly excludes SUPER_ADMIN (platform), CLIENT (portals/proposals), and legacy MEMBER.
  */
 export const TENANT_ASSIGNABLE_ROLES = [
   Role.OWNER,
   Role.ADMIN,
   Role.MANAGER,
   Role.PHOTOGRAPHER,
-  Role.EDITOR,
   Role.CAMERAMAN,
+  Role.EDITOR,
   Role.ACCOUNTANT,
-  Role.MEMBER,
   Role.FREELANCER,
 ] as const;
 export type TenantAssignableRole = (typeof TENANT_ASSIGNABLE_ROLES)[number];
+
+export interface RoleMetadata {
+  label: string;
+  summary: string;
+  confidentialityNote: string;
+}
+
+export const ROLE_METADATA: Record<Role, RoleMetadata> = {
+  [Role.SUPER_ADMIN]: {
+    label: 'Super Admin',
+    summary: 'Platform-wide administrator across all studios.',
+    confidentialityNote: 'Full platform access.',
+  },
+  [Role.OWNER]: {
+    label: 'Owner',
+    summary: 'Full studio control including bank details, billing, team, and security audit logs.',
+    confidentialityNote: 'Unrestricted studio access.',
+  },
+  [Role.ADMIN]: {
+    label: 'Admin',
+    summary: 'Runs studio operations, staff invites, settings, and finance.',
+    confidentialityNote: 'Cannot edit bank details, view audit logs, delete projects, or manage Owners/Admins.',
+  },
+  [Role.MANAGER]: {
+    label: 'Studio Manager',
+    summary: 'Manages clients, proposals, projects, shoots, equipment, and post-production.',
+    confidentialityNote: 'Cannot see invoices, revenue, expenses, profitability, settings, or audit logs.',
+  },
+  [Role.PHOTOGRAPHER]: {
+    label: 'Photographer',
+    summary: 'Views studio projects/shoots, checks out gear, manages checklists, and uploads photos.',
+    confidentialityNote: 'Cannot see invoices, proposals, client phone/email, or studio settings.',
+  },
+  [Role.CAMERAMAN]: {
+    label: 'Cameraman',
+    summary: 'Views studio projects/shoots, checks out gear, manages checklists, and uploads media.',
+    confidentialityNote: 'Cannot see invoices, proposals, client phone/email, or studio settings.',
+  },
+  [Role.EDITOR]: {
+    label: 'Editor',
+    summary: 'Manages post-production deliverables, photo edits, and album delivery.',
+    confidentialityNote: 'Cannot see invoices, proposal prices, equipment, or client phone numbers.',
+  },
+  [Role.ACCOUNTANT]: {
+    label: 'Accountant',
+    summary: 'Manages invoices, payments, expenses, crew payouts, and financial reconciliation.',
+    confidentialityNote: 'Read-only on clients/proposals/projects; cannot access shoots, gear, or editing.',
+  },
+  [Role.FREELANCER]: {
+    label: 'Freelancer',
+    summary: 'Works strictly on shoots, edits, and tasks explicitly assigned to them.',
+    confidentialityNote: 'Zero access to unassigned shoots/projects, studio gear inventory, or client contacts.',
+  },
+  [Role.MEMBER]: {
+    label: 'Member (Legacy)',
+    summary: 'Legacy read-only team member role.',
+    confidentialityNote: 'Cannot see finance, proposals, clients, or settings.',
+  },
+  [Role.CLIENT]: {
+    label: 'Client (Legacy)',
+    summary: 'Legacy client role (clients now use passwordless Magic-Link Portals).',
+    confidentialityNote: 'Strictly limited to own project view.',
+  },
+};
 
 export const EXECUTIVE_ROLES = [Role.OWNER, Role.ADMIN] as const;
 export type ExecutiveRole = (typeof EXECUTIVE_ROLES)[number];

@@ -33,11 +33,15 @@ export class CommentsController {
     @Query('shootId') shootId?: string,
     @Query('maintenanceLogId') maintenanceLogId?: string,
   ) {
-    return this.commentsService.findAll(req.user.tenantId, {
-      projectId,
-      shootId,
-      maintenanceLogId,
-    });
+    return this.commentsService.findAll(
+      req.user.tenantId,
+      {
+        projectId,
+        shootId,
+        maintenanceLogId,
+      },
+      req.user,
+    );
   }
 
   @Delete(':id')

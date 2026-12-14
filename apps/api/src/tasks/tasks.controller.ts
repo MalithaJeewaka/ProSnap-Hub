@@ -45,7 +45,7 @@ export class TasksController {
   }
 
   @Patch(':id')
-  @RequirePermissions(Permission.TASKS_MANAGE)
+  @RequirePermissions(Permission.TASKS_VIEW)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDto: UpdateTaskDto,

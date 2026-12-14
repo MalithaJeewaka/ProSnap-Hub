@@ -25,13 +25,24 @@ const STUDIO_SETTINGS_SELECT = {
 export class SettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getStudioSettings(tenantId: string): Promise<StudioSettingsDto> {
+  async getStudioSettings(tenantId: string, includeBankDetails = true): Promise<StudioSettingsDto> {
     const tenant = await this.prisma.tenant.findFirst({
       where: { id: tenantId },
       select: STUDIO_SETTINGS_SELECT,
     });
     if (!tenant) {
       throw new NotFoundException('Studio not found');
+    }
+    if (!includeBankDetails) {
+      const {
+        bankName: _bn,
+        bankAccountName: _ban,
+        bankAccountNumber: _banum,
+        bankBranch: _bb,
+        paymentInstructions: _pi,
+        ...publicSafe
+      } = tenant;
+      return publicSafe as StudioSettingsDto;
     }
     return tenant as StudioSettingsDto;
   }

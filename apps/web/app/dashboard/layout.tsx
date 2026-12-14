@@ -23,7 +23,7 @@ import {
   UserCircle,
   Users,
 } from "lucide-react"
-import { Permission, hasPermissions } from "@lumi/shared"
+import { Permission, hasPermissions, isAssignedOnlyUser } from "@lumi/shared"
 
 import { useAuthStore } from "@/store/use-auth-store"
 import { Button } from "@/components/ui/button"
@@ -87,13 +87,15 @@ const NAV_GROUPS: NavGroup[] = [
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname()
   const { user } = useAuthStore()
+  const assignedOnly = isAssignedOnlyUser(user?.roles)
 
   return (
     <nav className="space-y-4 px-4 pb-6" aria-label="Main navigation">
       {NAV_GROUPS.map((group) => {
-        const visibleItems = group.items.filter(
-          (item) => !item.permission || hasPermissions(user?.roles, [item.permission]),
-        )
+        const visibleItems = group.items.filter((item) => {
+          if (assignedOnly && item.href === "/dashboard/equipment") return false
+          return !item.permission || hasPermissions(user?.roles, [item.permission])
+        })
         if (visibleItems.length === 0) return null
         return (
           <div key={group.label} className="space-y-1">

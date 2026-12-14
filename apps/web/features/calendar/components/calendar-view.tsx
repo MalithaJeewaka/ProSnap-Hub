@@ -7,7 +7,7 @@ import "react-big-calendar/lib/css/react-big-calendar.css"
 import { useShoots } from "@/features/shoots/api/shoots"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { Permission, Role, hasPermissions } from "@lumi/shared"
+import { Permission, Role, hasPermissions, isAssignedOnlyUser } from "@lumi/shared"
 import { useAuthStore } from "@/store/use-auth-store"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -27,10 +27,12 @@ const localizer = dateFnsLocalizer({
 export function CalendarView() {
   const router = useRouter()
   const { user } = useAuthStore()
+  const assignedOnly = isAssignedOnlyUser(user?.roles)
   const canManageShoots = hasPermissions(user?.roles, [Permission.SHOOTS_MANAGE])
   const isCrewDefault =
-    !canManageShoots &&
-    Boolean(user?.roles?.includes(Role.PHOTOGRAPHER) || user?.roles?.includes(Role.CAMERAMAN))
+    assignedOnly ||
+    (!canManageShoots &&
+      Boolean(user?.roles?.includes(Role.PHOTOGRAPHER) || user?.roles?.includes(Role.CAMERAMAN)))
   const [scopeFilter, setScopeFilter] = useState<"MINE" | "ALL">(isCrewDefault ? "MINE" : "ALL")
   const { data: shoots, isLoading } = useShoots() // Fetch all shoots
   const [view, setView] = useState<View>(Views.MONTH)
@@ -57,22 +59,24 @@ export function CalendarView() {
 
   return (
     <Card className="p-4 bg-white space-y-4">
-      <div className="flex items-center justify-end gap-2">
-        <Button
-          size="sm"
-          variant={scopeFilter === "MINE" ? "default" : "outline"}
-          onClick={() => setScopeFilter("MINE")}
-        >
-          My Shoots
-        </Button>
-        <Button
-          size="sm"
-          variant={scopeFilter === "ALL" ? "default" : "outline"}
-          onClick={() => setScopeFilter("ALL")}
-        >
-          All Studio Shoots
-        </Button>
-      </div>
+      {!assignedOnly && (
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            size="sm"
+            variant={scopeFilter === "MINE" ? "default" : "outline"}
+            onClick={() => setScopeFilter("MINE")}
+          >
+            My Shoots
+          </Button>
+          <Button
+            size="sm"
+            variant={scopeFilter === "ALL" ? "default" : "outline"}
+            onClick={() => setScopeFilter("ALL")}
+          >
+            All Studio Shoots
+          </Button>
+        </div>
+      )}
       <div className="h-[700px]">
         <Calendar
           localizer={localizer}

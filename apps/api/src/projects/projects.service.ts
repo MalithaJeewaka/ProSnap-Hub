@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import {
@@ -145,17 +150,46 @@ export class ProjectsService {
     });
   }
 
-  async findAll(tenantId: string, query?: ListQueryOptions, canViewClients = true) {
+  async findAll(
+    tenantId: string,
+    query?: ListQueryOptions,
+    canViewClients = true,
+    assignedUserId?: string,
+  ) {
     const pagination = resolvePaginationParams(query);
     const where: Prisma.ProjectWhereInput = { tenantId };
+    const andFilters: Prisma.ProjectWhereInput[] = [];
 
     if (pagination.search) {
-      where.OR = [
-        { title: { contains: pagination.search, mode: 'insensitive' } },
-        { description: { contains: pagination.search, mode: 'insensitive' } },
-        { client: { firstName: { contains: pagination.search, mode: 'insensitive' } } },
-        { client: { lastName: { contains: pagination.search, mode: 'insensitive' } } },
-      ];
+      andFilters.push({
+        OR: [
+          { title: { contains: pagination.search, mode: 'insensitive' } },
+          { description: { contains: pagination.search, mode: 'insensitive' } },
+          { client: { firstName: { contains: pagination.search, mode: 'insensitive' } } },
+          { client: { lastName: { contains: pagination.search, mode: 'insensitive' } } },
+        ],
+      });
+    }
+
+    if (assignedUserId) {
+      andFilters.push({
+        OR: [
+          {
+            shoots: {
+              some: {
+                deletedAt: null,
+                assignments: { some: { userId: assignedUserId, deletedAt: null } },
+              },
+            },
+          },
+          { tasks: { some: { assigneeId: assignedUserId } } },
+          { deliverables: { some: { deletedAt: null, assigneeId: assignedUserId } } },
+        ],
+      });
+    }
+
+    if (andFilters.length > 0) {
+      where.AND = andFilters;
     }
 
     const [items, total] = await Promise.all([
@@ -177,7 +211,12 @@ export class ProjectsService {
     return formatMaybePaginated(items, total, pagination);
   }
 
-  async findOne(id: string, tenantId: string, canViewClients = true) {
+  async findOne(
+    id: string,
+    tenantId: string,
+    canViewClients = true,
+    assignedUserId?: string,
+  ) {
     const project = await this.prisma.project.findFirst({
       where: { id, tenantId },
       include: {
@@ -185,7 +224,12 @@ export class ProjectsService {
           ? true
           : { select: { id: true, firstName: true, lastName: true } },
         shoots: {
-          where: { deletedAt: null },
+          where: {
+            deletedAt: null,
+            ...(assignedUserId
+              ? { assignments: { some: { userId: assignedUserId, deletedAt: null } } }
+              : {}),
+          },
           orderBy: { startsAt: 'asc' },
           include: {
             assignments: {
@@ -204,11 +248,40 @@ export class ProjectsService {
             },
           },
         },
+        ...(assignedUserId
+          ? {
+              tasks: {
+                where: { assigneeId: assignedUserId },
+                select: { id: true },
+              },
+              deliverables: {
+                where: { deletedAt: null, assigneeId: assignedUserId },
+                select: { id: true },
+              },
+            }
+          : {}),
       },
     });
 
     if (!project) {
-      throw new NotFoundException(`Project not found`);
+      throw new NotFoundException(`Project with ID ${id} not found`);
+    }
+
+    if (assignedUserId) {
+      const assignedShoots = ((project as any).shoots ?? []).filter((s: any) =>
+        s.assignments?.some((a: any) => a.userId === assignedUserId),
+      );
+      const hasAssignment =
+        assignedShoots.length > 0 ||
+        ((project as any).tasks?.length ?? 0) > 0 ||
+        ((project as any).deliverables?.length ?? 0) > 0;
+      if (!hasAssignment) {
+        throw new ForbiddenException('You are not assigned to this project');
+      }
+      return {
+        ...project,
+        shoots: assignedShoots,
+      };
     }
 
     return project;

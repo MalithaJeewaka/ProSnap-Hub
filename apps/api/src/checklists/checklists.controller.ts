@@ -10,7 +10,7 @@ import {
   Query,
   Request,
 } from '@nestjs/common';
-import { Permission } from '@lumi/shared';
+import { Permission, isAssignedOnlyUser } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { ChecklistsService } from './checklists.service';
@@ -24,7 +24,8 @@ export class ChecklistsController {
   @Post()
   @RequirePermissions(Permission.CHECKLISTS_MANAGE)
   create(@Request() req: AuthenticatedRequest, @Body() createChecklistDto: CreateChecklistDto) {
-    return this.checklistsService.create(createChecklistDto, req.user.tenantId);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.checklistsService.create(createChecklistDto, req.user.tenantId, assignedUserId);
   }
 
   @Get()
@@ -33,7 +34,8 @@ export class ChecklistsController {
     @Request() req: AuthenticatedRequest,
     @Query('shootId', ParseUUIDPipe) shootId: string,
   ) {
-    return this.checklistsService.findAll(shootId, req.user.tenantId);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.checklistsService.findAll(shootId, req.user.tenantId, assignedUserId);
   }
 
   @Patch(':id')
@@ -43,12 +45,14 @@ export class ChecklistsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateChecklistDto: UpdateChecklistDto,
   ) {
-    return this.checklistsService.update(id, updateChecklistDto, req.user.tenantId);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.checklistsService.update(id, updateChecklistDto, req.user.tenantId, assignedUserId);
   }
 
   @Delete(':id')
   @RequirePermissions(Permission.CHECKLISTS_MANAGE)
   remove(@Request() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    return this.checklistsService.remove(id, req.user.tenantId);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.checklistsService.remove(id, req.user.tenantId, assignedUserId);
   }
 }

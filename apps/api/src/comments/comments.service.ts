@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuthUser, Permission, hasPermissions } from '@lumi/shared';
+import { AuthUser, Permission, hasPermissions, isAssignedOnlyUser } from '@lumi/shared';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCommentDto } from './dto/create-comment.dto';
@@ -19,12 +19,15 @@ export class CommentsService {
   private async assertTargetBelongsToTenant(
     target: { projectId?: string | null; shootId?: string | null; maintenanceLogId?: string | null },
     tenantId: string,
+    actor?: AuthUser,
   ): Promise<void> {
     if (!target.projectId && !target.shootId && !target.maintenanceLogId) {
       throw new BadRequestException(
         'A comment must specify a target projectId, shootId, or maintenanceLogId',
       );
     }
+
+    const assignedOnly = actor ? isAssignedOnlyUser(actor.roles) : false;
 
     if (target.projectId) {
       const project = await this.prisma.project.findFirst({
@@ -34,19 +37,59 @@ export class CommentsService {
       if (!project) {
         throw new NotFoundException('Target project not found');
       }
+      if (assignedOnly && actor) {
+        const assignedProject = await this.prisma.project.findFirst({
+          where: {
+            id: target.projectId,
+            tenantId,
+            OR: [
+              {
+                shoots: {
+                  some: {
+                    deletedAt: null,
+                    assignments: { some: { userId: actor.id, deletedAt: null } },
+                  },
+                },
+              },
+              { tasks: { some: { assigneeId: actor.id } } },
+              { deliverables: { some: { deletedAt: null, assigneeId: actor.id } } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!assignedProject) {
+          throw new ForbiddenException('You are not assigned to this project');
+        }
+      }
     }
 
     if (target.shootId) {
       const shoot = await this.prisma.shoot.findFirst({
         where: { id: target.shootId, project: { tenantId } },
-        select: { id: true },
+        select: {
+          id: true,
+          ...(assignedOnly && actor
+            ? {
+                assignments: {
+                  where: { userId: actor.id, deletedAt: null },
+                  select: { id: true },
+                },
+              }
+            : {}),
+        },
       });
       if (!shoot) {
         throw new NotFoundException('Target shoot not found');
       }
+      if (assignedOnly && ((shoot as any).assignments?.length ?? 0) === 0) {
+        throw new ForbiddenException('You are not assigned to this shoot');
+      }
     }
 
     if (target.maintenanceLogId) {
+      if (assignedOnly) {
+        throw new ForbiddenException('Freelancers cannot access maintenance log comments');
+      }
       const log = await this.prisma.maintenanceLog.findFirst({
         where: { id: target.maintenanceLogId, equipment: { tenantId } },
         select: { id: true },
@@ -58,7 +101,7 @@ export class CommentsService {
   }
 
   async create(createDto: CreateCommentDto, actor: AuthUser) {
-    await this.assertTargetBelongsToTenant(createDto, actor.tenantId);
+    await this.assertTargetBelongsToTenant(createDto, actor.tenantId, actor);
 
     const comment = await this.prisma.comment.create({
       data: {
@@ -98,12 +141,13 @@ export class CommentsService {
   async findAll(
     tenantId: string,
     query: { projectId?: string; shootId?: string; maintenanceLogId?: string },
+    actor?: AuthUser,
   ) {
     if (!query.projectId && !query.shootId && !query.maintenanceLogId) {
       return [];
     }
 
-    await this.assertTargetBelongsToTenant(query, tenantId);
+    await this.assertTargetBelongsToTenant(query, tenantId, actor);
 
     return this.prisma.comment.findMany({
       where: {

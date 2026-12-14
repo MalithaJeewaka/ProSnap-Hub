@@ -10,7 +10,7 @@ import {
   Query,
   Request,
 } from '@nestjs/common';
-import { Permission } from '@lumi/shared';
+import { Permission, isAssignedOnlyUser } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
@@ -59,13 +59,15 @@ export class ShootsController {
     @Query('projectId') projectId?: string,
     @Query('scope') scope?: 'upcoming' | 'all',
   ) {
-    return this.shootsService.findAll(req.user.tenantId, projectId, scope, pagination);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.shootsService.findAll(req.user.tenantId, projectId, scope, pagination, assignedUserId);
   }
 
   @Get(':id')
   @RequirePermissions(Permission.SHOOTS_VIEW)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
-    return this.shootsService.findOne(id, req.user.tenantId);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.shootsService.findOne(id, req.user.tenantId, assignedUserId);
   }
 
   @Patch(':id')
@@ -129,7 +131,8 @@ export class ShootsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Request() req: AuthenticatedRequest,
   ) {
-    return this.shootsService.checkoutAllEquipment(id, req.user.tenantId);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.shootsService.checkoutAllEquipment(id, req.user.tenantId, assignedUserId);
   }
 
   @Post(':id/equipment/checkin-all')
@@ -138,6 +141,7 @@ export class ShootsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Request() req: AuthenticatedRequest,
   ) {
-    return this.shootsService.checkinAllEquipment(id, req.user.tenantId);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.shootsService.checkinAllEquipment(id, req.user.tenantId, assignedUserId);
   }
 }

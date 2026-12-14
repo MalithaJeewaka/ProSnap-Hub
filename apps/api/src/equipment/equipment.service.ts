@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -72,9 +73,29 @@ export class EquipmentService {
     });
   }
 
-  async findAll(tenantId: string, query?: ListQueryOptions) {
+  async findAll(tenantId: string, query?: ListQueryOptions, assignedUserId?: string) {
     const pagination = resolvePaginationParams(query);
-    const where: Prisma.EquipmentWhereInput = { tenantId };
+    const where: Prisma.EquipmentWhereInput = {
+      tenantId,
+      ...(assignedUserId
+        ? {
+            assignments: {
+              some: {
+                checkedInAt: null,
+                deletedAt: null,
+                OR: [
+                  { userId: assignedUserId },
+                  {
+                    shoot: {
+                      assignments: { some: { userId: assignedUserId, deletedAt: null } },
+                    },
+                  },
+                ],
+              },
+            },
+          }
+        : {}),
+    };
 
     if (pagination.search) {
       where.OR = [
@@ -108,7 +129,7 @@ export class EquipmentService {
     return formatMaybePaginated(items, total, pagination);
   }
 
-  async findOne(id: string, tenantId: string) {
+  async findOne(id: string, tenantId: string, assignedUserId?: string) {
     const equipment = await this.prisma.equipment.findFirst({
       where: { id, tenantId },
       include: {
@@ -118,7 +139,16 @@ export class EquipmentService {
           orderBy: { checkedOutAt: 'desc' },
           take: 5,
           include: {
-            shoot: true,
+            shoot: {
+              include: assignedUserId
+                ? {
+                    assignments: {
+                      where: { userId: assignedUserId, deletedAt: null },
+                      select: { id: true },
+                    },
+                  }
+                : undefined,
+            },
             user: { select: SAFE_USER_SELECT },
           },
         },
@@ -127,6 +157,17 @@ export class EquipmentService {
 
     if (!equipment) {
       throw new NotFoundException('Equipment not found');
+    }
+
+    if (assignedUserId) {
+      const hasAssignedAccess = equipment.assignments.some(
+        (a: any) =>
+          !a.checkedInAt &&
+          (a.userId === assignedUserId || (a.shoot?.assignments?.length ?? 0) > 0),
+      );
+      if (!hasAssignedAccess) {
+        throw new ForbiddenException('You do not have access to this equipment');
+      }
     }
 
     return equipment;
@@ -167,7 +208,20 @@ export class EquipmentService {
     shootId?: string,
     userId?: string,
     dueAt?: Date,
+    assignedUserId?: string,
   ) {
+    if (assignedUserId) {
+      if (!shootId) {
+        throw new ForbiddenException('Freelancers can only check out equipment for an assigned shoot');
+      }
+      const shootAssignment = await this.prisma.assignment.findFirst({
+        where: { shootId, userId: assignedUserId, deletedAt: null, shoot: { project: { tenantId } } },
+        select: { id: true },
+      });
+      if (!shootAssignment) {
+        throw new ForbiddenException('You are not assigned to this shoot');
+      }
+    }
     await this.findOne(id, tenantId);
     await this.assertCheckoutTargetsOwnership(tenantId, shootId, userId);
 
@@ -208,8 +262,9 @@ export class EquipmentService {
     id: string,
     tenantId: string,
     status: EquipmentStatus = EquipmentStatus.AVAILABLE,
+    assignedUserId?: string,
   ) {
-    await this.findOne(id, tenantId);
+    await this.findOne(id, tenantId, assignedUserId);
 
     return this.prisma.$transaction(async (tx) => {
       // Close all open assignments for this item in case of historical duplicates

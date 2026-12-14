@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   ParseUUIDPipe,
@@ -10,7 +11,7 @@ import {
   Query,
   Request,
 } from '@nestjs/common';
-import { Permission } from '@lumi/shared';
+import { Permission, isAssignedOnlyUser } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
@@ -34,6 +35,9 @@ export class EquipmentController {
     @Query('start') start?: string,
     @Query('end') end?: string,
   ) {
+    if (isAssignedOnlyUser(req.user.roles)) {
+      throw new ForbiddenException('Freelancers cannot access the studio equipment Command Center');
+    }
     return this.equipmentService.getCalendarEvents(req.user.tenantId, start, end);
   }
 
@@ -46,7 +50,8 @@ export class EquipmentController {
   @Get()
   @RequirePermissions(Permission.EQUIPMENT_VIEW)
   findAll(@Request() req: AuthenticatedRequest, @Query() pagination: PaginationQueryDto) {
-    return this.equipmentService.findAll(req.user.tenantId, pagination);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.equipmentService.findAll(req.user.tenantId, pagination, assignedUserId);
   }
 
   @Get('availability')
@@ -57,13 +62,17 @@ export class EquipmentController {
     @Query('end') end: string,
     @Query('excludeShootId') excludeShootId?: string,
   ) {
+    if (isAssignedOnlyUser(req.user.roles)) {
+      throw new ForbiddenException('Freelancers cannot access the studio equipment Command Center');
+    }
     return this.equipmentService.getAvailability(req.user.tenantId, start, end, excludeShootId);
   }
 
   @Get(':id')
   @RequirePermissions(Permission.EQUIPMENT_VIEW)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
-    return this.equipmentService.findOne(id, req.user.tenantId);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.equipmentService.findOne(id, req.user.tenantId, assignedUserId);
   }
 
   @Patch(':id')
@@ -89,12 +98,14 @@ export class EquipmentController {
     @Body() body: CheckoutEquipmentDto,
     @Request() req: AuthenticatedRequest,
   ) {
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
     return this.equipmentService.checkOut(
       id,
       req.user.tenantId,
       body.shootId,
       body.userId,
       body.dueAt ? new Date(body.dueAt) : undefined,
+      assignedUserId,
     );
   }
 
@@ -105,7 +116,8 @@ export class EquipmentController {
     @Body() body: CheckInEquipmentDto,
     @Request() req: AuthenticatedRequest,
   ) {
-    return this.equipmentService.checkIn(id, req.user.tenantId, body.status);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.equipmentService.checkIn(id, req.user.tenantId, body.status, assignedUserId);
   }
 
   @Post(':id/maintenance')

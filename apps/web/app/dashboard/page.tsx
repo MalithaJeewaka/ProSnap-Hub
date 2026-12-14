@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { Permission, Role, hasPermissions, type ProjectRecord, type ShootRecord } from "@lumi/shared"
+import { Permission, Role, hasPermissions, isAssignedOnlyUser, type ProjectRecord, type ShootRecord } from "@lumi/shared"
 import {
   ArrowUpRight,
   Calendar,
@@ -38,6 +38,9 @@ import { FinanceStats } from "@/features/finance/components/finance-stats"
 import { QuickBookModal } from "@/features/projects/components/quick-book-modal"
 import { CrewDashboard } from "@/features/dashboard/components/crew-dashboard"
 import { EditorDashboard } from "@/features/dashboard/components/editor-dashboard"
+import { AccountantDashboard } from "@/features/dashboard/components/accountant-dashboard"
+import { FreelancerDashboard } from "@/features/dashboard/components/freelancer-dashboard"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 const CLOSED_PROJECT_STATUSES = new Set(["COMPLETED", "CANCELLED"])
 
@@ -92,24 +95,48 @@ export default function DashboardPage() {
   const canViewProposals = hasPermissions(roles, [Permission.PROPOSALS_VIEW])
   const canManageProposals = hasPermissions(roles, [Permission.PROPOSALS_MANAGE])
   const canViewDeliverables = hasPermissions(roles, [Permission.DELIVERABLES_VIEW])
+  const canManageDeliverables = hasPermissions(roles, [Permission.DELIVERABLES_MANAGE])
   const canViewEquipment = hasPermissions(roles, [Permission.EQUIPMENT_VIEW])
+  const canCheckoutEquipment = hasPermissions(roles, [Permission.EQUIPMENT_CHECKOUT])
   const canViewShoots = hasPermissions(roles, [Permission.SHOOTS_VIEW])
   const canManageShoots = hasPermissions(roles, [Permission.SHOOTS_MANAGE])
   const canManageSettings = hasPermissions(roles, [Permission.SETTINGS_MANAGE])
   const isSuperAdmin = hasPermissions(roles, [Permission.TENANTS_MANAGE])
-  const isOperationsManager =
-    (canManageShoots || canCreateProjects) && !canViewFinance && !isSuperAdmin
-  const isCrewMember =
-    (roles?.includes(Role.PHOTOGRAPHER) || roles?.includes(Role.CAMERAMAN)) &&
-    !canViewFinance &&
-    !canManageShoots &&
-    !isSuperAdmin
-  const isEditorMember =
-    Boolean(roles?.includes(Role.EDITOR)) &&
-    !canViewFinance &&
-    !canManageShoots &&
-    !isSuperAdmin
-  const skipExecutiveQueries = isCrewMember || isEditorMember
+  const hasOperationalManagement = canManageShoots || canCreateProjects
+  const isExecutiveDashboard = isSuperAdmin || (canViewFinance && hasOperationalManagement)
+  const isOperationsManager = hasOperationalManagement && !canViewFinance && !isSuperAdmin
+  const isAccountantDashboard = canViewFinance && !hasOperationalManagement && !isSuperAdmin
+  const isFreelancerDashboard = !isExecutiveDashboard && !isAccountantDashboard && !isOperationsManager && isAssignedOnlyUser(roles)
+  const hasCrewRole = Boolean(
+    roles?.includes(Role.PHOTOGRAPHER) || roles?.includes(Role.CAMERAMAN) || canCheckoutEquipment,
+  )
+  const isCombinedCrewEditor =
+    !isExecutiveDashboard &&
+    !isAccountantDashboard &&
+    !isOperationsManager &&
+    !isFreelancerDashboard &&
+    hasCrewRole &&
+    canManageDeliverables
+  const isEditorDashboard =
+    !isExecutiveDashboard &&
+    !isAccountantDashboard &&
+    !isOperationsManager &&
+    !isFreelancerDashboard &&
+    !isCombinedCrewEditor &&
+    canManageDeliverables
+  const isCrewDashboard =
+    !isExecutiveDashboard &&
+    !isAccountantDashboard &&
+    !isOperationsManager &&
+    !isFreelancerDashboard &&
+    !isCombinedCrewEditor &&
+    !isEditorDashboard
+  const skipExecutiveQueries =
+    isAccountantDashboard ||
+    isFreelancerDashboard ||
+    isCombinedCrewEditor ||
+    isEditorDashboard ||
+    isCrewDashboard
 
   const { data: tenants } = useQuery({
     queryKey: ["tenants"],
@@ -130,15 +157,15 @@ export default function DashboardPage() {
   })
 
   const { data: finance } = useFinanceStats(undefined, {
-    enabled: canViewFinance && !isSuperAdmin,
+    enabled: canViewFinance && !isSuperAdmin && !skipExecutiveQueries,
   })
-  const { data: studioSettings } = useStudioSettings(!isSuperAdmin && canManageSettings)
-  const { data: clients } = useClients({ enabled: !isSuperAdmin && canViewClients })
+  const { data: studioSettings } = useStudioSettings(!isSuperAdmin && canManageSettings && !skipExecutiveQueries)
+  const { data: clients } = useClients({ enabled: !isSuperAdmin && canViewClients && !skipExecutiveQueries })
   const { data: deliverableSummary } = useDeliverableSummary({
     enabled: !isSuperAdmin && canViewDeliverables && !skipExecutiveQueries,
   })
   const { data: proposals } = useProposals(undefined, {
-    enabled: !isSuperAdmin && canViewProposals,
+    enabled: !isSuperAdmin && canViewProposals && !skipExecutiveQueries,
   })
   const { data: upcomingShoots } = useQuery({
     queryKey: ["dashboard-shoots-all-upcoming"],
@@ -152,11 +179,36 @@ export default function DashboardPage() {
   })
   const [checklistDismissed, setChecklistDismissed] = useState(false)
 
-  if (isEditorMember) {
+  if (isFreelancerDashboard) {
+    return <FreelancerDashboard />
+  }
+
+  if (isAccountantDashboard) {
+    return <AccountantDashboard />
+  }
+
+  if (isCombinedCrewEditor) {
+    return (
+      <Tabs defaultValue="crew" className="space-y-6">
+        <TabsList>
+          <TabsTrigger value="crew">My Shoots &amp; Gear</TabsTrigger>
+          <TabsTrigger value="editor">My Editing Queue</TabsTrigger>
+        </TabsList>
+        <TabsContent value="crew">
+          <CrewDashboard />
+        </TabsContent>
+        <TabsContent value="editor">
+          <EditorDashboard />
+        </TabsContent>
+      </Tabs>
+    )
+  }
+
+  if (isEditorDashboard) {
     return <EditorDashboard />
   }
 
-  if (isCrewMember) {
+  if (isCrewDashboard) {
     return <CrewDashboard />
   }
 

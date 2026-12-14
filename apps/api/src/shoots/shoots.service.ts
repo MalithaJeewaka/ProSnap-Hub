@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -211,6 +212,7 @@ export class ShootsService {
     projectId?: string,
     scope?: 'upcoming' | 'all',
     query?: ListQueryOptions,
+    assignedUserId?: string,
   ) {
     const pagination = resolvePaginationParams(query);
     const where: Prisma.ShootWhereInput = {
@@ -219,6 +221,9 @@ export class ShootsService {
         deletedAt: null,
         ...(projectId ? { id: projectId } : {}),
       },
+      ...(assignedUserId
+        ? { assignments: { some: { userId: assignedUserId, deletedAt: null } } }
+        : {}),
     };
 
     if (pagination.search) {
@@ -259,7 +264,7 @@ export class ShootsService {
     return formatMaybePaginated(items, total, pagination);
   }
 
-  async findOne(id: string, tenantId: string) {
+  async findOne(id: string, tenantId: string, assignedUserId?: string) {
     const shoot = await this.prisma.shoot.findFirst({
       where: {
         id,
@@ -281,6 +286,13 @@ export class ShootsService {
 
     if (!shoot) {
       throw new NotFoundException(`Shoot with ID ${id} not found`);
+    }
+
+    if (
+      assignedUserId &&
+      !shoot.assignments.some((assignment) => assignment.userId === assignedUserId)
+    ) {
+      throw new ForbiddenException('You are not assigned to this shoot');
     }
 
     return shoot;
@@ -514,8 +526,8 @@ export class ShootsService {
     };
   }
 
-  async checkoutAllEquipment(shootId: string, tenantId: string) {
-    await this.findOne(shootId, tenantId);
+  async checkoutAllEquipment(shootId: string, tenantId: string, assignedUserId?: string) {
+    await this.findOne(shootId, tenantId, assignedUserId);
 
     return this.prisma.$transaction(async (tx) => {
       const reserved = await tx.equipmentAssignment.findMany({
@@ -545,8 +557,8 @@ export class ShootsService {
     });
   }
 
-  async checkinAllEquipment(shootId: string, tenantId: string) {
-    await this.findOne(shootId, tenantId);
+  async checkinAllEquipment(shootId: string, tenantId: string, assignedUserId?: string) {
+    await this.findOne(shootId, tenantId, assignedUserId);
 
     return this.prisma.$transaction(async (tx) => {
       const active = await tx.equipmentAssignment.findMany({

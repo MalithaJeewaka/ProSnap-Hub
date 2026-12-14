@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DeliverableStage, Prisma } from '@prisma/client';
 import type { DeliverableSummaryDto } from '@lumi/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -56,17 +61,19 @@ export class DeliverablesService {
     }
   }
 
-  async findAll(tenantId: string, query: ListDeliverablesQueryDto) {
+  async findAll(tenantId: string, query: ListDeliverablesQueryDto, assignedUserId?: string) {
     const now = new Date();
     const where: Prisma.DeliverableWhereInput = {
       tenantId,
       ...(query.projectId ? { projectId: query.projectId } : {}),
       ...(query.stage ? { stage: query.stage as DeliverableStage } : {}),
-      ...(query.unassignedOnly || query.assigneeId === 'unassigned'
-        ? { assigneeId: null }
-        : query.assigneeId
-          ? { assigneeId: query.assigneeId }
-          : {}),
+      ...(assignedUserId
+        ? { assigneeId: assignedUserId }
+        : query.unassignedOnly || query.assigneeId === 'unassigned'
+          ? { assigneeId: null }
+          : query.assigneeId
+            ? { assigneeId: query.assigneeId }
+            : {}),
       ...(query.type ? { type: query.type as any } : {}),
     };
 
@@ -130,7 +137,10 @@ export class DeliverablesService {
     };
   }
 
-  async create(tenantId: string, dto: CreateDeliverableDto) {
+  async create(tenantId: string, dto: CreateDeliverableDto, assignedUserId?: string) {
+    if (assignedUserId) {
+      throw new ForbiddenException('Freelancers cannot create studio deliverables');
+    }
     await this.assertProjectBelongsToTenant(dto.projectId, tenantId);
     await this.assertAssigneeBelongsToTenant(dto.assigneeId, tenantId);
 
@@ -155,7 +165,12 @@ export class DeliverablesService {
     });
   }
 
-  async update(id: string, tenantId: string, dto: UpdateDeliverableDto) {
+  async update(
+    id: string,
+    tenantId: string,
+    dto: UpdateDeliverableDto,
+    assignedUserId?: string,
+  ) {
     const existing = await this.prisma.deliverable.findFirst({
       where: { id, tenantId },
     });
@@ -163,7 +178,13 @@ export class DeliverablesService {
       throw new NotFoundException('Deliverable not found');
     }
 
-    if (dto.assigneeId !== undefined) {
+    if (assignedUserId) {
+      if (existing.assigneeId !== assignedUserId) {
+        throw new ForbiddenException('You can only update deliverables assigned to you');
+      }
+    }
+
+    if (!assignedUserId && dto.assigneeId !== undefined) {
       await this.assertAssigneeBelongsToTenant(dto.assigneeId, tenantId);
     }
 
@@ -185,23 +206,26 @@ export class DeliverablesService {
     return this.prisma.deliverable.update({
       where: { id },
       data: {
-        ...(dto.title !== undefined ? { title: dto.title } : {}),
-        ...(dto.type !== undefined ? { type: dto.type as any } : {}),
+        ...(!assignedUserId && dto.title !== undefined ? { title: dto.title } : {}),
+        ...(!assignedUserId && dto.type !== undefined ? { type: dto.type as any } : {}),
         ...(dto.stage !== undefined ? { stage: dto.stage as DeliverableStage } : {}),
-        ...(dto.assigneeId !== undefined ? { assigneeId: dto.assigneeId } : {}),
-        ...(dto.dueDate !== undefined
+        ...(!assignedUserId && dto.assigneeId !== undefined ? { assigneeId: dto.assigneeId } : {}),
+        ...(!assignedUserId && dto.dueDate !== undefined
           ? { dueDate: dto.dueDate ? new Date(dto.dueDate) : null }
           : {}),
         ...(dto.deliveryUrl !== undefined ? { deliveryUrl: dto.deliveryUrl } : {}),
         ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-        ...(dto.position !== undefined ? { position: dto.position } : {}),
+        ...(!assignedUserId && dto.position !== undefined ? { position: dto.position } : {}),
         ...(deliveredAtUpdate !== undefined ? { deliveredAt: deliveredAtUpdate } : {}),
       },
       include: DELIVERABLE_INCLUDE,
     });
   }
 
-  async remove(id: string, tenantId: string) {
+  async remove(id: string, tenantId: string, assignedUserId?: string) {
+    if (assignedUserId) {
+      throw new ForbiddenException('Freelancers cannot delete studio deliverables');
+    }
     const existing = await this.prisma.deliverable.findFirst({
       where: { id, tenantId },
       select: { id: true },

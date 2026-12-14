@@ -167,6 +167,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     Permission.CHECKLISTS_MANAGE,
     Permission.EQUIPMENT_VIEW,
     Permission.EQUIPMENT_CHECKOUT,
+    Permission.DELIVERABLES_VIEW,
+    Permission.DELIVERABLES_MANAGE,
     Permission.PHOTOS_VIEW,
     Permission.PHOTOS_UPLOAD,
     Permission.TASKS_VIEW,
@@ -211,6 +213,24 @@ export function hasPermissions(
   if (!roles || roles.length === 0) return false;
   const granted = getPermissionsForRoles(roles);
   return required.every((perm) => granted.has(perm));
+}
+
+export const STUDIO_WIDE_ROLES: Role[] = [
+  Role.SUPER_ADMIN,
+  Role.OWNER,
+  Role.ADMIN,
+  Role.MANAGER,
+  Role.PHOTOGRAPHER,
+  Role.CAMERAMAN,
+  Role.EDITOR,
+  Role.ACCOUNTANT,
+];
+
+export function isAssignedOnlyUser(
+  roles?: readonly (Role | string)[] | null,
+): boolean {
+  if (!roles || roles.length === 0) return true;
+  return !roles.some((r) => STUDIO_WIDE_ROLES.includes(r as Role));
 }
 
 export function hasAnyPermission(

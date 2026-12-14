@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Patch, Request } from '@nestjs/common';
-import { Permission } from '@lumi/shared';
+import { Permission, hasPermissions } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { UpdateStudioSettingsDto } from './dto/update-studio-settings.dto';
@@ -12,7 +12,10 @@ export class SettingsController {
   @Get('studio')
   @RequirePermissions(Permission.PROJECTS_VIEW)
   getStudioSettings(@Request() req: AuthenticatedRequest) {
-    return this.settingsService.getStudioSettings(req.user.tenantId);
+    const includeBankDetails =
+      hasPermissions(req.user.roles, [Permission.FINANCE_VIEW]) ||
+      hasPermissions(req.user.roles, [Permission.SETTINGS_MANAGE]);
+    return this.settingsService.getStudioSettings(req.user.tenantId, includeBankDetails);
   }
 
   @Patch('studio')

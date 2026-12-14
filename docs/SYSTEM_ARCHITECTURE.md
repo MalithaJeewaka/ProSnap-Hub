@@ -89,11 +89,22 @@ flowchart LR
 - **Database Session Binding**: Every JWT carries a `sid` (session ID). `JwtStrategy.validate` verifies the `Session` record in PostgreSQL is not revoked and not expired, enabling immediate server-side session revocation on logout or password/role changes.
 - **Multi-Studio Disambiguation**: If the same email belongs to multiple studios, login returns `409 Conflict` with the matching studio list so the user can pick the target studio (`tenantId` / `tenantSlug`).
 
-### Multi-Tenancy & RBAC
+### Multi-Tenancy & 2-Layer RBAC
 - **Tenant Isolation**: Every tenant-owned query and mutation scopes by `user.tenantId` from the authenticated JWT/session, never trusting a client-supplied `tenantId` in request bodies.
-- **Role-Based Access Control**:
-  - Roles: `SUPER_ADMIN`, `OWNER`, `ADMIN`, `MANAGER`, `PHOTOGRAPHER`, `EDITOR`, `ACCOUNTANT`, `MEMBER`, `CLIENT`.
-  - Staff invites (`POST /api/v1/users/invite`) issue a 7-day signed invite token and restrict assignable roles (`TENANT_ASSIGNABLE_ROLES`, never `SUPER_ADMIN`).
+- **Layer 1 — Action & Module Permissions (`@lumi/shared`)**:
+  - `PermissionsGuard` enforces `@RequirePermissions(...)` using `ROLE_PERMISSIONS` and `hasPermissions()` from `@lumi/shared` (`packages/shared/src/permissions.ts`).
+  - **8 Studio-Native Assignable Roles (`TENANT_ASSIGNABLE_ROLES`)**:
+    - `OWNER`: Full studio control (including `BANK_SETTINGS_MANAGE`, `AUDIT_VIEW`, `PROJECTS_DELETE`, and managing `ADMIN` users).
+    - `ADMIN`: Full studio operations, staff invites (non-executive), settings/branding, and finance; blocked from bank details, security audit logs, project deletion, and modifying Owners/Admins.
+    - `MANAGER`: Clients, Proposals, Projects (no delete), Shoots, Checklists, Equipment, Deliverables, Photos (no delete), Tasks, Comments, and Team directory (`USERS_VIEW`); zero access to Finance, Client financial rollups, Settings, or Audit Logs.
+    - `PHOTOGRAPHER` & `CAMERAMAN`: Shoot-day workspace — Projects (view), Shoots (view), Checklists (view/manage), Equipment (view/checkout), Photos (view/upload), Tasks (view/manage), Comments (view/create), and Users (view). Client contact details (`email`/`phone`) are minimized on projects.
+    - `EDITOR`: Post-production workspace — Deliverables (view/manage), Photos (view/upload/edit), Projects/Shoots/Checklists (view, read-only), Tasks (view/manage), Comments (view/create), Users (view). Client phone/email and studio equipment/finance are hidden.
+    - `ACCOUNTANT`: Finance command workspace — Invoices, Payments, Expenses, Crew Payouts, Project Profitability, Studio Settings (read-only with bank details for PDFs), and read-only Clients/Proposals/Projects; zero access to Shoots, Equipment, Deliverables, Tasks, Users, or Audit Logs.
+    - `FREELANCER`: Assigned-only workspace — strict row-level scoping (`isAssignedOnlyUser()`).
+  - Legacy roles `MEMBER` and `CLIENT` remain in the `Role` enum for database backwards compatibility only and are excluded from `TENANT_ASSIGNABLE_ROLES`.
+  - Staff invites (`POST /api/v1/users/invite`) issue a 7-day signed invite token and enforce executive hierarchy rules (`ADMIN` cannot invite/modify `OWNER` or `ADMIN`).
+- **Layer 2 — Row-Level Data Scoping (`isAssignedOnlyUser`)**:
+  - When a user holds no studio-wide role (i.e. `FREELANCER`-only), services (`ShootsService`, `ProjectsService`, `DeliverablesService`, `TasksService`, `EquipmentService`, `ChecklistsService`, `CommentsService`) enforce row-level assignment checks so unassigned studio records return `403 Forbidden` (IDOR protection). Multi-role users holding any studio-wide role (e.g. `FREELANCER` + `PHOTOGRAPHER`) retain studio-wide access.
 - **Database Safety**:
   - **Soft Deletes (`PrismaService`)**: Uses Prisma `$extends` (`SOFT_DELETE_MODELS`) to filter `deletedAt: null` automatically across `Tenant`, `User`, `Client`, `Project`, `Shoot`, `Assignment`, `Checklist`, `Equipment`, `EquipmentCategory`, `EquipmentKit`, `EquipmentAssignment`, `Invoice`, `Payment`, and `Expense`.
   - **Optimistic Locking**: `version` checks prevent silent overwrites during concurrent edits.

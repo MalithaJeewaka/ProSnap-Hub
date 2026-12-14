@@ -89,10 +89,11 @@ export const shootsApi = {
   },
 };
 
-export function useShoots(projectId?: string) {
+export function useShoots(projectId?: string, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["shoots", projectId ?? "all"],
     queryFn: () => shootsApi.getAll(projectId),
+    enabled: options?.enabled ?? true,
   });
 }
 

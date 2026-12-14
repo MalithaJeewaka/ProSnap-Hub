@@ -12,9 +12,12 @@ import {
   Camera,
   CheckSquare,
   Receipt,
+  FileSignature,
+  Layers,
+  Settings,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Permission, hasPermissions } from "@lumi/shared";
+import { Permission, hasPermissions, isAssignedOnlyUser } from "@lumi/shared";
 
 import {
   CommandDialog,
@@ -34,10 +37,18 @@ export function CommandPalette() {
   const { user } = useAuthStore();
   const [showInvoiceDialog, setShowInvoiceDialog] = React.useState(false);
 
+  const assignedOnly = isAssignedOnlyUser(user?.roles);
+  const canViewProjects = hasPermissions(user?.roles, [Permission.PROJECTS_VIEW]);
+  const canViewShoots = hasPermissions(user?.roles, [Permission.SHOOTS_VIEW]);
+  const canViewEquipment = hasPermissions(user?.roles, [Permission.EQUIPMENT_VIEW]) && !assignedOnly;
+  const canViewDeliverables = hasPermissions(user?.roles, [Permission.DELIVERABLES_VIEW]);
+  const canViewProposals = hasPermissions(user?.roles, [Permission.PROPOSALS_VIEW]);
+  const canViewTasks = hasPermissions(user?.roles, [Permission.TASKS_VIEW]);
   const canViewClients = hasPermissions(user?.roles, [Permission.CLIENTS_VIEW]);
   const canViewFinance = hasPermissions(user?.roles, [Permission.FINANCE_VIEW]);
   const canManageFinance = hasPermissions(user?.roles, [Permission.FINANCE_MANAGE]);
   const canManageSettings = hasPermissions(user?.roles, [Permission.SETTINGS_MANAGE]);
+  const canViewAudit = hasPermissions(user?.roles, [Permission.AUDIT_VIEW]);
 
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -70,34 +81,60 @@ export function CommandPalette() {
               <LayoutDashboard className="mr-2 h-4 w-4" />
               <span>Dashboard</span>
             </CommandItem>
-            <CommandItem
-              value="projects shoots"
-              onSelect={() => runCommand(() => router.push("/dashboard/projects"))}
-            >
-              <Briefcase className="mr-2 h-4 w-4" />
-              <span>Projects</span>
-            </CommandItem>
-            <CommandItem
-              value="calendar schedule"
-              onSelect={() => runCommand(() => router.push("/dashboard/calendar"))}
-            >
-              <Calendar className="mr-2 h-4 w-4" />
-              <span>Calendar</span>
-            </CommandItem>
-            <CommandItem
-              value="equipment gear kits"
-              onSelect={() => runCommand(() => router.push("/dashboard/equipment"))}
-            >
-              <Camera className="mr-2 h-4 w-4" />
-              <span>Equipment</span>
-            </CommandItem>
-            <CommandItem
-              value="tasks todo"
-              onSelect={() => runCommand(() => router.push("/dashboard/tasks"))}
-            >
-              <CheckSquare className="mr-2 h-4 w-4" />
-              <span>Tasks</span>
-            </CommandItem>
+            {canViewProjects && (
+              <CommandItem
+                value="projects shoots"
+                onSelect={() => runCommand(() => router.push("/dashboard/projects"))}
+              >
+                <Briefcase className="mr-2 h-4 w-4" />
+                <span>Projects</span>
+              </CommandItem>
+            )}
+            {canViewShoots && (
+              <CommandItem
+                value="calendar schedule shoots"
+                onSelect={() => runCommand(() => router.push("/dashboard/calendar"))}
+              >
+                <Calendar className="mr-2 h-4 w-4" />
+                <span>Shoots &amp; Calendar</span>
+              </CommandItem>
+            )}
+            {canViewEquipment && (
+              <CommandItem
+                value="equipment gear kits"
+                onSelect={() => runCommand(() => router.push("/dashboard/equipment"))}
+              >
+                <Camera className="mr-2 h-4 w-4" />
+                <span>Equipment</span>
+              </CommandItem>
+            )}
+            {canViewDeliverables && (
+              <CommandItem
+                value="post-production deliverables editing"
+                onSelect={() => runCommand(() => router.push("/dashboard/post-production"))}
+              >
+                <Layers className="mr-2 h-4 w-4" />
+                <span>Post-Production</span>
+              </CommandItem>
+            )}
+            {canViewProposals && (
+              <CommandItem
+                value="proposals quotes contracts"
+                onSelect={() => runCommand(() => router.push("/dashboard/proposals"))}
+              >
+                <FileSignature className="mr-2 h-4 w-4" />
+                <span>Proposals</span>
+              </CommandItem>
+            )}
+            {canViewTasks && (
+              <CommandItem
+                value="tasks todo"
+                onSelect={() => runCommand(() => router.push("/dashboard/tasks"))}
+              >
+                <CheckSquare className="mr-2 h-4 w-4" />
+                <span>Tasks</span>
+              </CommandItem>
+            )}
             {canViewClients && (
               <CommandItem
                 value="clients crm"
@@ -142,17 +179,28 @@ export function CommandPalette() {
             </>
           )}
 
-          {canManageSettings && (
+          {(canManageSettings || canViewAudit) && (
             <>
               <CommandSeparator />
-              <CommandGroup heading="Security & Audit">
-                <CommandItem
-                  value="security sessions audit logs"
-                  onSelect={() => runCommand(() => router.push("/dashboard/security"))}
-                >
-                  <ShieldCheck className="mr-2 h-4 w-4" />
-                  <span>Security & Sessions</span>
-                </CommandItem>
+              <CommandGroup heading="Studio &amp; Security">
+                {canManageSettings && (
+                  <CommandItem
+                    value="studio settings branding bank"
+                    onSelect={() => runCommand(() => router.push("/dashboard/settings"))}
+                  >
+                    <Settings className="mr-2 h-4 w-4" />
+                    <span>Studio Settings</span>
+                  </CommandItem>
+                )}
+                {canViewAudit && (
+                  <CommandItem
+                    value="security sessions audit logs"
+                    onSelect={() => runCommand(() => router.push("/dashboard/security"))}
+                  >
+                    <ShieldCheck className="mr-2 h-4 w-4" />
+                    <span>Security &amp; Sessions</span>
+                  </CommandItem>
+                )}
               </CommandGroup>
             </>
           )}

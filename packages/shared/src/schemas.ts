@@ -97,7 +97,7 @@ export const CreateUserSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters').max(128),
   firstName: z.string().trim().min(1).max(80),
   lastName: z.string().trim().min(1).max(80),
-  roles: z.array(TenantAssignableRoleSchema).min(1).default(['MEMBER']),
+  roles: z.array(TenantAssignableRoleSchema).min(1).default(['PHOTOGRAPHER']),
 });
 export type CreateUserInput = z.infer<typeof CreateUserSchema>;
 
@@ -111,7 +111,7 @@ export type UpdateUserInput = z.infer<typeof UpdateUserSchema>;
 
 export const InviteStaffSchema = z.object({
   email: z.string().trim().email(),
-  roles: z.array(TenantAssignableRoleSchema).min(1).default(['MEMBER']),
+  roles: z.array(TenantAssignableRoleSchema).min(1).default(['PHOTOGRAPHER']),
 });
 export type InviteStaffInput = z.infer<typeof InviteStaffSchema>;
 

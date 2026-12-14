@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { Plus, Trash2, Lock, Sparkles } from "lucide-react";
-import { InvoiceStatus } from "@lumi/shared";
+import { InvoiceStatus, Permission, hasPermissions } from "@lumi/shared";
+import { useAuthStore } from "@/store/use-auth-store";
 
 import { useCreateInvoice, useUpdateInvoice, type Invoice } from "../api/invoices";
 import { useClients } from "@/features/clients/api/clients";
@@ -66,11 +67,15 @@ export function CreateInvoiceDialog({
   const { data: clients } = useClients({ enabled: isOpen });
   const { data: projects } = useProjects();
 
+  const { user } = useAuthStore();
+  const canViewShoots = hasPermissions(user?.roles, [Permission.SHOOTS_VIEW]);
   const [selectedProjectId, setSelectedProjectId] = useState(
     initialData?.projectId || projectId || "",
   );
   const [clientId, setClientId] = useState(initialData?.clientId || "");
-  const { data: projectShoots } = useShoots(selectedProjectId || undefined);
+  const { data: projectShoots } = useShoots(selectedProjectId || undefined, {
+    enabled: isOpen && canViewShoots && Boolean(selectedProjectId),
+  });
 
   const selectedProject = useMemo(
     () => projects?.find((p) => p.id === selectedProjectId),

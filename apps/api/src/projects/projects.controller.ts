@@ -10,7 +10,7 @@ import {
   Query,
   Request,
 } from '@nestjs/common';
-import { Permission, hasPermissions } from '@lumi/shared';
+import { Permission, hasPermissions, isAssignedOnlyUser } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
@@ -40,7 +40,8 @@ export class ProjectsController {
   @RequirePermissions(Permission.PROJECTS_VIEW)
   findAll(@Request() req: AuthenticatedRequest, @Query() pagination: PaginationQueryDto) {
     const canViewClients = hasPermissions(req.user.roles, [Permission.CLIENTS_VIEW]);
-    return this.projectsService.findAll(req.user.tenantId, pagination, canViewClients);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.projectsService.findAll(req.user.tenantId, pagination, canViewClients, assignedUserId);
   }
 
   @Get(':id/profitability')
@@ -53,7 +54,8 @@ export class ProjectsController {
   @RequirePermissions(Permission.PROJECTS_VIEW)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     const canViewClients = hasPermissions(req.user.roles, [Permission.CLIENTS_VIEW]);
-    return this.projectsService.findOne(id, req.user.tenantId, canViewClients);
+    const assignedUserId = isAssignedOnlyUser(req.user.roles) ? req.user.id : undefined;
+    return this.projectsService.findOne(id, req.user.tenantId, canViewClients, assignedUserId);
   }
 
   @Patch(':id')

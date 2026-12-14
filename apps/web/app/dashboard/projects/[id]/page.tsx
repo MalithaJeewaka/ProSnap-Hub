@@ -52,8 +52,10 @@ export default function ProjectDetailsPage() {
   const { user } = useAuthStore()
   const canEditProject = hasPermissions(user?.roles, [Permission.PROJECTS_EDIT])
   const canDeleteProject = hasPermissions(user?.roles, [Permission.PROJECTS_DELETE])
+  const canViewShoots = hasPermissions(user?.roles, [Permission.SHOOTS_VIEW])
   const canManageShoots = hasPermissions(user?.roles, [Permission.SHOOTS_MANAGE])
   const canManageChecklists = hasPermissions(user?.roles, [Permission.CHECKLISTS_MANAGE])
+  const canViewComments = hasPermissions(user?.roles, [Permission.COMMENTS_VIEW])
   const canViewClients = hasPermissions(user?.roles, [Permission.CLIENTS_VIEW])
   const canViewFinance = hasPermissions(user?.roles, [Permission.FINANCE_VIEW])
   const canViewDeliverables = hasPermissions(user?.roles, [Permission.DELIVERABLES_VIEW])
@@ -168,7 +170,7 @@ export default function ProjectDetailsPage() {
       <Tabs defaultValue="overview" className="space-y-4">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="shoots">Shoots</TabsTrigger>
+          {canViewShoots && <TabsTrigger value="shoots">Shoots</TabsTrigger>}
           {canViewDeliverables && <TabsTrigger value="deliverables">Post-Production</TabsTrigger>}
           {canViewFinance && <TabsTrigger value="invoices">Invoices</TabsTrigger>}
           <TabsTrigger value="gallery" disabled>Gallery</TabsTrigger>
@@ -261,7 +263,7 @@ export default function ProjectDetailsPage() {
               </CardContent>
             </Card>
           </div>
-          {project.shoots && project.shoots.length === 1 && (
+          {canViewShoots && project.shoots && project.shoots.length === 1 && (
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
                 <div>
@@ -287,10 +289,11 @@ export default function ProjectDetailsPage() {
               </CardContent>
             </Card>
           )}
-          <CommentsSection resourceType="projectId" resourceId={projectId} />
+          {canViewComments && <CommentsSection resourceType="projectId" resourceId={projectId} />}
         </TabsContent>
 
         {/* Shoots Tab */}
+        {canViewShoots && (
         <TabsContent value="shoots" className="space-y-4">
            <Card>
             <CardHeader>
@@ -355,6 +358,7 @@ export default function ProjectDetailsPage() {
             </CardContent>
            </Card>
         </TabsContent>
+        )}
 
         {canViewDeliverables && (
           <TabsContent value="deliverables" className="space-y-4">

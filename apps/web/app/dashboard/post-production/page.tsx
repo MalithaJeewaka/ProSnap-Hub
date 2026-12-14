@@ -10,6 +10,7 @@ import {
   Permission,
   Role,
   hasPermissions,
+  isAssignedOnlyUser,
   type DeliverableRecord,
 } from "@lumi/shared";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -69,9 +70,12 @@ function isOverdue(d: DeliverableRecord): boolean {
 
 export default function PostProductionBoardPage() {
   const { user } = useAuthStore();
+  const assignedOnly = isAssignedOnlyUser(user?.roles);
+  const canViewUsers = hasPermissions(user?.roles, [Permission.USERS_VIEW]);
   const isEditorDefault =
-    Boolean(user?.roles?.includes(Role.EDITOR)) &&
-    !hasPermissions(user?.roles, [Permission.PROJECTS_EDIT]);
+    assignedOnly ||
+    (Boolean(user?.roles?.includes(Role.EDITOR)) &&
+      !hasPermissions(user?.roles, [Permission.PROJECTS_EDIT]));
   const [queueScope, setQueueScope] = useState<"MINE" | "ALL">(isEditorDefault ? "MINE" : "ALL");
   const [search, setSearch] = useState("");
   const [assigneeId, setAssigneeId] = useState<string>("ALL");
@@ -101,7 +105,7 @@ export default function PostProductionBoardPage() {
 
   const { data: deliverables, isLoading } = useDeliverables(filters);
   const { data: summary } = useDeliverableSummary();
-  const { data: users } = useUsers({ enabled: true });
+  const { data: users } = useUsers({ enabled: !assignedOnly && canViewUsers });
   const { mutate: updateDeliverable } = useUpdateDeliverable();
   const { mutate: deleteDeliverable } = useDeleteDeliverable();
 
@@ -124,14 +128,16 @@ export default function PostProductionBoardPage() {
             Track culling, editing, client proofing, albums, and final delivery.
           </p>
         </div>
-        <Button
-          onClick={() => {
-            setEditing(null);
-            setDialogOpen(true);
-          }}
-        >
-          <Plus className="mr-2 h-4 w-4" /> Add Deliverable
-        </Button>
+        {!assignedOnly && (
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setDialogOpen(true);
+            }}
+          >
+            <Plus className="mr-2 h-4 w-4" /> Add Deliverable
+          </Button>
+        )}
       </div>
 
       {/* Top KPI Strip */}
@@ -194,24 +200,26 @@ export default function PostProductionBoardPage() {
 
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center rounded-md border p-0.5">
-          <Button
-            size="sm"
-            variant={queueScope === "MINE" ? "default" : "ghost"}
-            className="h-8 px-3 text-xs"
-            onClick={() => setQueueScope("MINE")}
-          >
-            My Queue
-          </Button>
-          <Button
-            size="sm"
-            variant={queueScope === "ALL" ? "default" : "ghost"}
-            className="h-8 px-3 text-xs"
-            onClick={() => setQueueScope("ALL")}
-          >
-            All Studio
-          </Button>
-        </div>
+        {!assignedOnly && (
+          <div className="flex items-center rounded-md border p-0.5">
+            <Button
+              size="sm"
+              variant={queueScope === "MINE" ? "default" : "ghost"}
+              className="h-8 px-3 text-xs"
+              onClick={() => setQueueScope("MINE")}
+            >
+              My Queue
+            </Button>
+            <Button
+              size="sm"
+              variant={queueScope === "ALL" ? "default" : "ghost"}
+              className="h-8 px-3 text-xs"
+              onClick={() => setQueueScope("ALL")}
+            >
+              All Studio
+            </Button>
+          </div>
+        )}
 
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -223,19 +231,21 @@ export default function PostProductionBoardPage() {
           />
         </div>
 
-        <Select value={assigneeId} onValueChange={setAssigneeId}>
-          <SelectTrigger className="w-[170px]">
-            <SelectValue placeholder="Assigned Editor" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">All Editors</SelectItem>
-            {users?.map((u) => (
-              <SelectItem key={u.id} value={u.id}>
-                {formatPersonName(u)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {!assignedOnly && (
+          <Select value={assigneeId} onValueChange={setAssigneeId}>
+            <SelectTrigger className="w-[170px]">
+              <SelectValue placeholder="Assigned Editor" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All Editors</SelectItem>
+              {users?.map((u) => (
+                <SelectItem key={u.id} value={u.id}>
+                  {formatPersonName(u)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
 
         <Select value={type} onValueChange={setType}>
           <SelectTrigger className="w-[170px]">
@@ -498,19 +508,21 @@ export default function PostProductionBoardPage() {
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Delete deliverable"
-                        onClick={() =>
-                          deleteDeliverable(item.id, {
-                            onSuccess: () => toast.success("Deliverable deleted"),
-                            onError: () => toast.error("Failed to delete deliverable"),
-                          })
-                        }
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      {!assignedOnly && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Delete deliverable"
+                          onClick={() =>
+                            deleteDeliverable(item.id, {
+                              onSuccess: () => toast.success("Deliverable deleted"),
+                              onError: () => toast.error("Failed to delete deliverable"),
+                            })
+                          }
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

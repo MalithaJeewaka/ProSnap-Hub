@@ -48,6 +48,8 @@ export default function ClientsPage() {
   const { user } = useAuthStore();
   const canViewFinance = hasPermissions(user?.roles, [Permission.FINANCE_VIEW]);
   const canManageFinance = hasPermissions(user?.roles, [Permission.FINANCE_MANAGE]);
+  const canManageClients = hasPermissions(user?.roles, [Permission.CLIENTS_MANAGE]);
+  const canCreateProjects = hasPermissions(user?.roles, [Permission.PROJECTS_CREATE]);
   const { data: clients, isLoading, error } = useClients();
 
   const [search, setSearch] = useState('');
@@ -131,11 +133,13 @@ export default function ClientsPage() {
             Revenue &amp; relationship radar across leads, active shoots, and balances.
           </p>
         </div>
-        <Link href="/dashboard/clients/new">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" /> Add Client
-          </Button>
-        </Link>
+        {canManageClients && (
+          <Link href="/dashboard/clients/new">
+            <Button>
+              <Plus className="mr-2 h-4 w-4" /> Add Client
+            </Button>
+          </Link>
+        )}
       </div>
 
       {/* Top KPI Strip */}
@@ -348,17 +352,19 @@ export default function ClientsPage() {
                             <Phone className="h-4 w-4" />
                           </Button>
                         )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="New Project"
-                          aria-label="New Project"
-                          onClick={() =>
-                            router.push(`/dashboard/projects/new?clientId=${client.id}`)
-                          }
-                        >
-                          <FolderPlus className="h-4 w-4" />
-                        </Button>
+                        {canCreateProjects && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="New Project"
+                            aria-label="New Project"
+                            onClick={() =>
+                              router.push(`/dashboard/projects/new?clientId=${client.id}`)
+                            }
+                          >
+                            <FolderPlus className="h-4 w-4" />
+                          </Button>
+                        )}
                         {canManageFinance && (
                           <Button
                             variant="ghost"

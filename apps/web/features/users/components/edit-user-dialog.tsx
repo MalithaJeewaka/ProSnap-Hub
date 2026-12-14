@@ -8,7 +8,7 @@ import axios from "axios"
 import { toast } from "sonner"
 import { z } from "zod"
 import { Loader2 } from "lucide-react"
-import { Role, isExecutiveRole } from "@lumi/shared"
+import { ROLE_METADATA, Role, TENANT_ASSIGNABLE_ROLES, isExecutiveRole } from "@lumi/shared"
 import { useAuthStore } from "@/store/use-auth-store"
 
 import { Button } from "@/components/ui/button"
@@ -23,7 +23,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
-import { usersApi, ASSIGNABLE_ROLE_OPTIONS, type User } from "../api/users"
+import { usersApi, type User } from "../api/users"
 
 const editUserSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required"),
@@ -92,7 +92,7 @@ export function EditUserDialog({ user, open, onOpenChange }: EditUserDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle>Edit User</DialogTitle>
           <DialogDescription>
@@ -115,19 +115,31 @@ export function EditUserDialog({ user, open, onOpenChange }: EditUserDialogProps
 
           <div className="space-y-2">
             <Label>Assign Roles</Label>
-            <div className="grid grid-cols-2 gap-2 border p-3 rounded-md">
-              {ASSIGNABLE_ROLE_OPTIONS.filter((r) => isOwner || !isExecutiveRole(r.id)).map((role) => (
-                <div key={role.id} className="flex items-center space-x-2">
-                  <Checkbox
-                    id={`edit-role-${role.id}`}
-                    checked={selectedRoles.includes(role.id)}
-                    onCheckedChange={(checked) => handleRoleChange(role.id, checked === true)}
-                  />
-                  <Label htmlFor={`edit-role-${role.id}`} className="cursor-pointer text-sm font-normal">
-                    {role.label}
-                  </Label>
-                </div>
-              ))}
+            <div className="max-h-[280px] overflow-y-auto space-y-2 border p-3 rounded-md">
+              {TENANT_ASSIGNABLE_ROLES.filter((roleId) => isOwner || !isExecutiveRole(roleId)).map((roleId) => {
+                const meta = ROLE_METADATA[roleId]
+                return (
+                  <label
+                    key={roleId}
+                    htmlFor={`edit-role-${roleId}`}
+                    className="flex items-start gap-3 rounded-md border p-2.5 cursor-pointer hover:bg-muted/40 transition-colors"
+                  >
+                    <Checkbox
+                      id={`edit-role-${roleId}`}
+                      className="mt-0.5"
+                      checked={selectedRoles.includes(roleId)}
+                      onCheckedChange={(checked) => handleRoleChange(roleId, checked === true)}
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-sm font-medium leading-none">{meta.label}</div>
+                      <p className="text-xs text-muted-foreground">{meta.summary}</p>
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                        {meta.confidentialityNote}
+                      </p>
+                    </div>
+                  </label>
+                )
+              })}
             </div>
             {errors.roles && <p className="text-sm text-destructive">{errors.roles.message}</p>}
           </div>

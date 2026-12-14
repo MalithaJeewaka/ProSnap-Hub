@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ProposalStatus, type ProposalRecord } from "@lumi/shared";
+import { Permission, ProposalStatus, hasPermissions, type ProposalRecord } from "@lumi/shared";
+import { useAuthStore } from "@/store/use-auth-store";
 import {
   useDeleteProposal,
   useProposals,
@@ -35,6 +36,8 @@ import {
 } from "lucide-react";
 
 export default function ProposalsPage() {
+  const { user } = useAuthStore();
+  const canManageProposals = hasPermissions(user?.roles, [Permission.PROPOSALS_MANAGE]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -86,14 +89,16 @@ export default function ProposalsPage() {
             Interactive client proposals with optional add-ons, e-signature, and auto-deposit invoices.
           </p>
         </div>
-        <Button
-          onClick={() => {
-            setEditing(null);
-            setDialogOpen(true);
-          }}
-        >
-          <Plus className="mr-2 h-4 w-4" /> New Proposal
-        </Button>
+        {canManageProposals && (
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setDialogOpen(true);
+            }}
+          >
+            <Plus className="mr-2 h-4 w-4" /> New Proposal
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -198,7 +203,7 @@ export default function ProposalsPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
-                        {(p.status === ProposalStatus.DRAFT || p.status === ProposalStatus.SENT) && (
+                        {canManageProposals && (p.status === ProposalStatus.DRAFT || p.status === ProposalStatus.SENT) && (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -212,7 +217,7 @@ export default function ProposalsPage() {
                             <Pencil className="h-4 w-4" />
                           </Button>
                         )}
-                        {p.status === ProposalStatus.DRAFT && (
+                        {canManageProposals && p.status === ProposalStatus.DRAFT && (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -234,31 +239,35 @@ export default function ProposalsPage() {
                             >
                               <Copy className="h-4 w-4" />
                             </Button>
-                            <a href={whatsappUrl} target="_blank" rel="noreferrer">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="WhatsApp Share"
-                                aria-label="Share on WhatsApp"
-                              >
-                                <MessageCircle className="h-4 w-4 text-green-600" />
-                              </Button>
-                            </a>
+                            {canManageProposals && (
+                              <a href={whatsappUrl} target="_blank" rel="noreferrer">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  title="WhatsApp Share"
+                                  aria-label="Share on WhatsApp"
+                                >
+                                  <MessageCircle className="h-4 w-4 text-green-600" />
+                                </Button>
+                              </a>
+                            )}
                           </>
                         )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Delete proposal"
-                          onClick={() =>
-                            deleteProposal(p.id, {
-                              onSuccess: () => toast.success("Proposal deleted"),
-                              onError: () => toast.error("Failed to delete proposal"),
-                            })
-                          }
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
+                        {canManageProposals && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Delete proposal"
+                            onClick={() =>
+                              deleteProposal(p.id, {
+                                onSuccess: () => toast.success("Proposal deleted"),
+                                onError: () => toast.error("Failed to delete proposal"),
+                              })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -269,11 +278,13 @@ export default function ProposalsPage() {
         </div>
       )}
 
-      <ProposalBuilderDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        initialData={editing}
-      />
+      {canManageProposals && (
+        <ProposalBuilderDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          initialData={editing}
+        />
+      )}
     </div>
   );
 }
