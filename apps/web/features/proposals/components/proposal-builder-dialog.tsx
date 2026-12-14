@@ -5,6 +5,7 @@ import axios from "axios";
 import { toast } from "sonner";
 import type { ProposalRecord } from "@lumi/shared";
 import { useCreateProposal, useUpdateProposal } from "../api/proposals";
+import { useStudioSettings } from "@/features/settings/api/settings";
 import { useClients } from "@/features/clients/api/clients";
 import { useProjects } from "@/features/projects/api/projects";
 import { formatPersonName, fromDateInputToIso, toDateInputValue } from "@/lib/dates";
@@ -56,6 +57,7 @@ export function ProposalBuilderDialog({
 
   const { data: clients } = useClients({ enabled: open });
   const { data: projects } = useProjects();
+  const { data: studioSettings } = useStudioSettings(open);
 
   const [clientId, setClientId] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -97,13 +99,14 @@ export function ProposalBuilderDialog({
       setValidUntil("");
       setDepositPercent(30);
       setContractTerms(
-        "A 30% booking deposit is due upon acceptance to reserve your date. Remaining balance is due prior to final gallery delivery.",
+        studioSettings?.defaultContractTerms ||
+          "A 30% booking deposit is due upon acceptance to reserve your date. Remaining balance is due prior to final gallery delivery.",
       );
       setItems([
         { name: "", description: "", unitPrice: 0, quantity: 1, isOptional: false, isSelected: true },
       ]);
     }
-  }, [open, initialData]);
+  }, [open, initialData, studioSettings?.defaultContractTerms]);
 
   const filteredProjects = useMemo(() => {
     if (!projects) return [];

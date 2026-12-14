@@ -443,3 +443,26 @@ export const acceptProposalSchema = z.object({
 });
 export const AcceptProposalSchema = acceptProposalSchema;
 export type AcceptProposalInput = z.infer<typeof acceptProposalSchema>;
+
+export const updateStudioSettingsSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  logoUrl: z.string().trim().url('Must be a valid URL').max(1000).optional().or(z.literal('')).nullable(),
+  brandColor: z
+    .string()
+    .trim()
+    .regex(/^#[0-9A-Fa-f]{6}$/, 'Must be a 6-digit hex color')
+    .optional()
+    .nullable(),
+  currencyCode: z.string().trim().min(3).max(3).toUpperCase().optional(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  email: z.string().trim().email().optional().or(z.literal('')).nullable(),
+  address: z.string().trim().max(500).optional().nullable(),
+  bankName: z.string().trim().max(120).optional().nullable(),
+  bankAccountName: z.string().trim().max(120).optional().nullable(),
+  bankAccountNumber: z.string().trim().max(80).optional().nullable(),
+  bankBranch: z.string().trim().max(120).optional().nullable(),
+  paymentInstructions: z.string().trim().max(2000).optional().nullable(),
+  defaultContractTerms: z.string().trim().max(10_000).optional().nullable(),
+});
+export const UpdateStudioSettingsSchema = updateStudioSettingsSchema;
+export type UpdateStudioSettingsInput = z.infer<typeof updateStudioSettingsSchema>;

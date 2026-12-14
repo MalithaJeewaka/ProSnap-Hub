@@ -40,6 +40,17 @@ export class ShootsController {
     return this.shootsService.checkAvailability(req.user.tenantId, start, end);
   }
 
+  @Get('crew-availability')
+  @RequirePermissions(Permission.SHOOTS_VIEW)
+  getCrewAvailability(
+    @Request() req: AuthenticatedRequest,
+    @Query('start') start: string,
+    @Query('end') end: string,
+    @Query('excludeShootId') excludeShootId?: string,
+  ) {
+    return this.shootsService.getCrewAvailability(req.user.tenantId, start, end, excludeShootId);
+  }
+
   @Get()
   @RequirePermissions(Permission.SHOOTS_VIEW)
   findAll(
@@ -110,5 +121,23 @@ export class ShootsController {
     @Request() req: AuthenticatedRequest,
   ) {
     return this.shootsService.regenerateCallSheet(id, req.user.tenantId);
+  }
+
+  @Post(':id/equipment/checkout-all')
+  @RequirePermissions(Permission.EQUIPMENT_CHECKOUT)
+  checkoutAllEquipment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.shootsService.checkoutAllEquipment(id, req.user.tenantId);
+  }
+
+  @Post(':id/equipment/checkin-all')
+  @RequirePermissions(Permission.EQUIPMENT_CHECKOUT)
+  checkinAllEquipment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.shootsService.checkinAllEquipment(id, req.user.tenantId);
   }
 }

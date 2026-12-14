@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role as PrismaRole, User } from '@prisma/client';
 import * as argon2 from 'argon2';
-import { AuthUser, Role, TENANT_ASSIGNABLE_ROLES } from '@lumi/shared';
+import { AuthUser, isExecutiveRole, Role, TENANT_ASSIGNABLE_ROLES } from '@lumi/shared';
 import {
   assertOptimisticVersion,
   formatMaybePaginated,
@@ -40,8 +40,12 @@ export class UsersService {
       if (!(TENANT_ASSIGNABLE_ROLES as readonly string[]).includes(role)) {
         throw new ForbiddenException(`Cannot assign restricted platform role "${role}"`);
       }
-      if (role === Role.OWNER && !actor.roles.includes(Role.OWNER) && !actor.roles.includes(Role.SUPER_ADMIN)) {
-        throw new ForbiddenException('Only a Studio Owner can grant the OWNER role');
+      if (
+        isExecutiveRole(role) &&
+        !actor.roles.includes(Role.OWNER) &&
+        !actor.roles.includes(Role.SUPER_ADMIN)
+      ) {
+        throw new ForbiddenException('Only a Studio Owner can assign the OWNER or ADMIN role');
       }
     }
     return roles as PrismaRole[];
@@ -174,11 +178,11 @@ export class UsersService {
     assertOptimisticVersion(target.version, dto.version, 'User');
 
     if (
-      target.roles.includes(PrismaRole.OWNER) &&
+      target.roles.some((r) => isExecutiveRole(r)) &&
       !actor.roles.includes(Role.OWNER) &&
       !isSuperAdmin
     ) {
-      throw new ForbiddenException('Only a Studio Owner can modify another Owner account');
+      throw new ForbiddenException('Only a Studio Owner can modify an Owner or Admin account');
     }
 
     if (target.roles.includes(PrismaRole.SUPER_ADMIN) && !isSuperAdmin) {
@@ -186,6 +190,22 @@ export class UsersService {
     }
 
     const safeRoles = this.assertAssignableRoles(dto.roles, actor);
+
+    if (
+      target.roles.includes(PrismaRole.OWNER) &&
+      safeRoles !== undefined &&
+      !safeRoles.includes(PrismaRole.OWNER)
+    ) {
+      const ownerCount = await this.prisma.user.count({
+        where: {
+          tenantId: target.tenantId,
+          roles: { has: PrismaRole.OWNER },
+        },
+      });
+      if (ownerCount <= 1) {
+        throw new BadRequestException('Cannot remove the OWNER role from the last active Studio Owner');
+      }
+    }
     const updateData: Prisma.UserUpdateInput = {
       version: { increment: 1 },
     };
@@ -220,15 +240,27 @@ export class UsersService {
     }
 
     if (
-      target.roles.includes(PrismaRole.OWNER) &&
+      target.roles.some((r) => isExecutiveRole(r)) &&
       !actor.roles.includes(Role.OWNER) &&
       !isSuperAdmin
     ) {
-      throw new ForbiddenException('Only a Studio Owner can remove another Owner');
+      throw new ForbiddenException('Only a Studio Owner can remove an Owner or Admin account');
     }
 
     if (target.roles.includes(PrismaRole.SUPER_ADMIN) && !isSuperAdmin) {
       throw new ForbiddenException('Cannot remove a Super Admin account');
+    }
+
+    if (target.roles.includes(PrismaRole.OWNER)) {
+      const ownerCount = await this.prisma.user.count({
+        where: {
+          tenantId: target.tenantId,
+          roles: { has: PrismaRole.OWNER },
+        },
+      });
+      if (ownerCount <= 1) {
+        throw new BadRequestException('Cannot remove the last active Studio Owner');
+      }
     }
 
     return this.prisma.$transaction(async (tx) => {

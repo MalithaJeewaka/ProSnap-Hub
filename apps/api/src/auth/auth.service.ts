@@ -398,6 +398,13 @@ export class AuthService {
       if (!(TENANT_ASSIGNABLE_ROLES as readonly string[]).includes(role)) {
         throw new ForbiddenException(`Role "${role}" cannot be invited at studio level`);
       }
+      if (
+        (role === Role.OWNER || role === Role.ADMIN) &&
+        !inviter.roles.includes(Role.OWNER) &&
+        !inviter.roles.includes(Role.SUPER_ADMIN)
+      ) {
+        throw new ForbiddenException('Only a Studio Owner can invite Owner or Admin roles');
+      }
     }
 
     const tenant = await this.prisma.tenant.findUnique({

@@ -46,20 +46,29 @@ export enum Permission {
   CLIENTS_VIEW = 'CLIENTS_VIEW',
   CLIENTS_MANAGE = 'CLIENTS_MANAGE',
 
-  // Studio Settings & Security Audit
+  // Studio Settings, Bank Details & Security Audit
   SETTINGS_MANAGE = 'SETTINGS_MANAGE',
+  BANK_SETTINGS_MANAGE = 'BANK_SETTINGS_MANAGE',
+  AUDIT_VIEW = 'AUDIT_VIEW',
 }
 
 const ALL_TENANT_PERMISSIONS = Object.values(Permission).filter(
   (p) => p !== Permission.TENANTS_MANAGE,
 );
 
+const ADMIN_RESTRICTED_PERMISSIONS = new Set<Permission>([
+  Permission.TENANTS_MANAGE,
+  Permission.BANK_SETTINGS_MANAGE,
+  Permission.AUDIT_VIEW,
+  Permission.PROJECTS_DELETE,
+]);
+
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   SUPER_ADMIN: Object.values(Permission),
 
   OWNER: ALL_TENANT_PERMISSIONS,
 
-  ADMIN: ALL_TENANT_PERMISSIONS,
+  ADMIN: Object.values(Permission).filter((p) => !ADMIN_RESTRICTED_PERMISSIONS.has(p)),
 
   MANAGER: [
     Permission.PROJECTS_VIEW,

@@ -86,6 +86,44 @@ export class ShootsService {
     }));
   }
 
+  async getCrewAvailability(
+    tenantId: string,
+    startsAt: string,
+    endsAt: string,
+    excludeShootId?: string,
+  ) {
+    if (!startsAt || !endsAt) {
+      return [];
+    }
+    const { start, end } = this.parseValidDateRange(startsAt, endsAt);
+
+    const assignments = await this.prisma.assignment.findMany({
+      where: {
+        deletedAt: null,
+        shoot: {
+          deletedAt: null,
+          project: { tenantId },
+          ...(excludeShootId ? { id: { not: excludeShootId } } : {}),
+          startsAt: { lt: end },
+          endsAt: { gt: start },
+        },
+      },
+      include: {
+        shoot: {
+          select: { id: true, title: true, startsAt: true, endsAt: true },
+        },
+      },
+    });
+
+    return assignments.map((a) => ({
+      userId: a.userId,
+      shootId: a.shootId,
+      shootTitle: a.shoot.title,
+      startsAt: a.shoot.startsAt.toISOString(),
+      endsAt: a.shoot.endsAt.toISOString(),
+    }));
+  }
+
   private async validateAssignmentConflict(
     tenantId: string,
     userId: string,
@@ -401,7 +439,7 @@ export class ShootsService {
         project: {
           select: {
             tenant: {
-              select: { name: true },
+              select: { name: true, logoUrl: true, brandColor: true },
             },
           },
         },
@@ -461,6 +499,8 @@ export class ShootsService {
 
     return {
       studioName: shoot.project.tenant.name,
+      studioLogoUrl: shoot.project.tenant.logoUrl,
+      brandColor: shoot.project.tenant.brandColor,
       shootTitle: shoot.title,
       date: shoot.startsAt.toISOString(),
       startTime: shoot.startsAt.toISOString(),
@@ -472,5 +512,67 @@ export class ShootsService {
       equipment,
       checklist,
     };
+  }
+
+  async checkoutAllEquipment(shootId: string, tenantId: string) {
+    await this.findOne(shootId, tenantId);
+
+    return this.prisma.$transaction(async (tx) => {
+      const reserved = await tx.equipmentAssignment.findMany({
+        where: {
+          shootId,
+          checkedInAt: null,
+          equipment: { tenantId },
+        },
+        select: { id: true, equipmentId: true },
+      });
+
+      if (reserved.length === 0) {
+        return { count: 0 };
+      }
+
+      await tx.equipmentAssignment.updateMany({
+        where: { id: { in: reserved.map((r) => r.id) } },
+        data: { type: 'CHECKED_OUT' as any, checkedOutAt: new Date() },
+      });
+
+      await tx.equipment.updateMany({
+        where: { id: { in: reserved.map((r) => r.equipmentId) }, tenantId },
+        data: { status: 'IN_USE' },
+      });
+
+      return { count: reserved.length };
+    });
+  }
+
+  async checkinAllEquipment(shootId: string, tenantId: string) {
+    await this.findOne(shootId, tenantId);
+
+    return this.prisma.$transaction(async (tx) => {
+      const active = await tx.equipmentAssignment.findMany({
+        where: {
+          shootId,
+          checkedInAt: null,
+          equipment: { tenantId },
+        },
+        select: { id: true, equipmentId: true },
+      });
+
+      if (active.length === 0) {
+        return { count: 0 };
+      }
+
+      await tx.equipmentAssignment.updateMany({
+        where: { id: { in: active.map((a) => a.id) } },
+        data: { checkedInAt: new Date() },
+      });
+
+      await tx.equipment.updateMany({
+        where: { id: { in: active.map((a) => a.equipmentId) }, tenantId },
+        data: { status: 'AVAILABLE' },
+      });
+
+      return { count: active.length };
+    });
   }
 }

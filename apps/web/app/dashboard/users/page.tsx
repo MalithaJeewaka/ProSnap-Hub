@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { format } from "date-fns"
 import { Calendar, Building2 } from "lucide-react"
+import { Role, isExecutiveRole } from "@lumi/shared"
 
 import { useAuthStore } from "@/store/use-auth-store"
 import { usersApi } from "@/features/users/api/users"
@@ -51,8 +52,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner" 
 
 export default function UsersPage() {
-  const { user } = useAuthStore()
-  const isSuperAdmin = user?.roles.includes('SUPER_ADMIN')
+  const { user: currentUser } = useAuthStore()
+  const isSuperAdmin = currentUser?.roles.includes('SUPER_ADMIN')
   const [selectedTenantId, setSelectedTenantId] = useState<string>("ALL")
 
   const [editingUser, setEditingUser] = useState<User | null>(null)
@@ -198,12 +199,32 @@ export default function UsersPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => handleEdit(user)}>
-                           Edit Roles
-                        </DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setUserToRemove(user)}>
-                           Remove User
-                        </DropdownMenuItem>
+                        {(() => {
+                          const currentIsOwner =
+                            currentUser?.roles?.includes(Role.OWNER) ||
+                            currentUser?.roles?.includes(Role.SUPER_ADMIN)
+                          const targetIsExecutive = user.roles?.some((r: string) => isExecutiveRole(r))
+                          const blocked = !currentIsOwner && targetIsExecutive
+                          return (
+                            <>
+                              <DropdownMenuItem
+                                disabled={blocked}
+                                title={blocked ? "Only a Studio Owner can edit Owner/Admin accounts" : undefined}
+                                onClick={() => !blocked && handleEdit(user)}
+                              >
+                                Edit Roles
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                disabled={blocked}
+                                title={blocked ? "Only a Studio Owner can remove Owner/Admin accounts" : undefined}
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => !blocked && setUserToRemove(user)}
+                              >
+                                Remove User
+                              </DropdownMenuItem>
+                            </>
+                          )
+                        })()}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

@@ -14,6 +14,7 @@ import {
   useUpdateDeliverable,
 } from "@/features/deliverables/api/deliverables";
 import { DeliverableDialog } from "@/features/deliverables/components/deliverable-dialog";
+import { WhatsAppShareButton } from "@/components/shared/whatsapp-share-button";
 import { formatCalendarDate, formatPersonName } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -183,6 +184,15 @@ export function ProjectDeliverablesTab({ projectId }: { projectId: string }) {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
+                          {(item.stage === DeliverableStage.CLIENT_PROOFING ||
+                            item.stage === DeliverableStage.DELIVERED) && (
+                            <WhatsAppShareButton
+                              size="icon"
+                              variant="ghost"
+                              label="Notify client on WhatsApp"
+                              message={`Great news! "${item.title}" is now ${item.stage === DeliverableStage.DELIVERED ? "ready and delivered" : "ready for your review"}${item.deliveryUrl ? `: ${item.deliveryUrl}` : "."}`}
+                            />
+                          )}
                           {item.deliveryUrl && (
                             <a href={item.deliveryUrl} target="_blank" rel="noreferrer">
                               <Button variant="ghost" size="icon" aria-label="Open delivery link">

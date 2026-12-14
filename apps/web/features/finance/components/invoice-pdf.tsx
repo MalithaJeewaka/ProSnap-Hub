@@ -1,5 +1,6 @@
 
 import { Page, Text, View, Document, StyleSheet } from '@react-pdf/renderer';
+import type { StudioSettingsDto } from '@lumi/shared';
 import { Invoice } from '../api/invoices';
 import { formatCalendarDate, formatPersonName } from '@/lib/dates';
 
@@ -161,9 +162,10 @@ const styles = StyleSheet.create({
 interface InvoicePDFProps {
     invoice: Invoice;
     tenantName?: string;
+    studioSettings?: StudioSettingsDto | null;
 }
 
-export const InvoicePDF = ({ invoice, tenantName = 'Lumi Studio' }: InvoicePDFProps) => (
+export const InvoicePDF = ({ invoice, tenantName = 'Lumi Studio', studioSettings }: InvoicePDFProps) => (
   <Document>
     <Page size="A4" style={styles.page}>
       
@@ -267,9 +269,29 @@ export const InvoicePDF = ({ invoice, tenantName = 'Lumi Studio' }: InvoicePDFPr
           </View>
       </View>
 
+      {(studioSettings?.bankName || studioSettings?.bankAccountNumber) && (
+        <View style={{ marginTop: 16, padding: 10, backgroundColor: '#fafafa', borderWidth: 1, borderColor: '#eee' }}>
+          <Text style={[styles.label, { marginBottom: 4 }]}>Bank Transfer Details</Text>
+          {studioSettings.bankName && (
+            <Text style={{ fontSize: 9 }}>
+              Bank: {studioSettings.bankName} {studioSettings.bankBranch ? `(${studioSettings.bankBranch})` : ''}
+            </Text>
+          )}
+          {studioSettings.bankAccountName && (
+            <Text style={{ fontSize: 9 }}>Account Name: {studioSettings.bankAccountName}</Text>
+          )}
+          {studioSettings.bankAccountNumber && (
+            <Text style={{ fontSize: 9 }}>Account Number: {studioSettings.bankAccountNumber}</Text>
+          )}
+          {studioSettings.paymentInstructions && (
+            <Text style={{ fontSize: 8, color: '#666', marginTop: 4 }}>{studioSettings.paymentInstructions}</Text>
+          )}
+        </View>
+      )}
+
       {/* Footer */}
       <Text style={styles.footer}>
-          Thank you for your business. Please make checks payable to {tenantName}.
+          Thank you for your business. Please make payments payable to {studioSettings?.name || tenantName}.
       </Text>
 
     </Page>

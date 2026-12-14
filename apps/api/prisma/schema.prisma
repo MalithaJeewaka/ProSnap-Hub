@@ -19,6 +19,18 @@ model Tenant {
   maxUsers            Int                 @default(5)
   invoiceSeq          Int                 @default(0)
   subscriptionPlan    Plan                @default(BASIC)
+  logoUrl             String?
+  brandColor          String?             @default("#141413")
+  currencyCode        String              @default("USD")
+  phone               String?
+  email               String?
+  address             String?
+  bankName            String?
+  bankAccountName     String?
+  bankAccountNumber   String?
+  bankBranch          String?
+  paymentInstructions String?
+  defaultContractTerms String?
   auditLogs           AuditLog[]
   clients             Client[]
   projects            Project[]

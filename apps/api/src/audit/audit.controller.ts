@@ -5,7 +5,7 @@ import type { AuthenticatedRequest } from '../common/interfaces/authenticated-re
 import { AuditService } from './audit.service';
 
 @Controller('audit')
-@RequirePermissions(Permission.SETTINGS_MANAGE)
+@RequirePermissions(Permission.AUDIT_VIEW)
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}
 

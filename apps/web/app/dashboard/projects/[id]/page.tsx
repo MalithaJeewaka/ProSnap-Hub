@@ -5,6 +5,8 @@ import { format } from "date-fns"
 import { CalendarIcon, MapPin, Clock, Edit, Trash2, Mail, User, MoreVertical, Pencil, Trash } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { Permission, hasPermissions } from "@lumi/shared"
+import { useAuthStore } from "@/store/use-auth-store"
 
 import { useProject, useDeleteProject } from "@/features/projects/api/projects"
 import { useDeleteShoot, Shoot } from "@/features/shoots/api/shoots"
@@ -47,6 +49,8 @@ import {
 export default function ProjectDetailsPage() {
   const params = useParams()
   const router = useRouter()
+  const { user } = useAuthStore()
+  const canDeleteProject = hasPermissions(user?.roles, [Permission.PROJECTS_DELETE])
   const projectId = params.id as string
   const { data: project, isLoading, error } = useProject(projectId)
   const { mutate: deleteProject, isPending: isDeleting } = useDeleteProject()
@@ -124,13 +128,14 @@ export default function ProjectDetailsPage() {
             Edit
           </Button>
           
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="destructive" size="sm">
-                <Trash2 className="mr-2 h-4 w-4" />
-                Delete
-              </Button>
-            </AlertDialogTrigger>
+          {canDeleteProject && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="destructive" size="sm">
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Delete
+                </Button>
+              </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
@@ -147,6 +152,7 @@ export default function ProjectDetailsPage() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+          )}
         </div>
       </div>
 

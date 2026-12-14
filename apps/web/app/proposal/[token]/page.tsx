@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { ProposalStatus, type PublicProposalDto } from "@lumi/shared";
 import { formatCalendarDate } from "@/lib/dates";
+import { formatCurrency } from "@/features/settings/api/settings";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Camera, CheckCircle2, FileSignature, Loader2 } from "lucide-react";
+import { Camera, CheckCircle2, ExternalLink, FileSignature, Loader2 } from "lucide-react";
 
 export default function PublicProposalPage() {
   const params = useParams();
@@ -25,6 +27,7 @@ export default function PublicProposalPage() {
   const [agreed, setAgreed] = useState(false);
   const [signedByName, setSignedByName] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -138,8 +141,18 @@ export default function PublicProposalPage() {
         {/* Header */}
         <div className="rounded-2xl bg-gradient-to-br from-violet-600/30 via-slate-900 to-slate-900 border border-violet-500/30 p-6 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-widest text-violet-300 flex items-center gap-1.5">
-              <Camera className="h-3.5 w-3.5" /> {data.studioName}
+            <span className="text-xs font-semibold uppercase tracking-widest text-violet-300 flex items-center gap-2">
+              {data.studioLogoUrl && !logoError ? (
+                <img
+                  src={data.studioLogoUrl}
+                  alt={data.studioName}
+                  className="h-6 w-6 rounded object-contain bg-white/10"
+                  onError={() => setLogoError(true)}
+                />
+              ) : (
+                <Camera className="h-3.5 w-3.5" />
+              )}
+              {data.studioName}
             </span>
             <Badge
               variant="outline"
@@ -195,11 +208,13 @@ export default function PublicProposalPage() {
                         <p className="text-xs text-slate-400 mt-0.5">{item.description}</p>
                       )}
                       <p className="text-xs text-slate-500 mt-1">
-                        Qty {item.quantity} × ${Number(item.unitPrice).toFixed(2)}
+                        Qty {item.quantity} × {formatCurrency(item.unitPrice, data.currencyCode)}
                       </p>
                     </div>
                   </div>
-                  <div className="font-semibold text-sm">${lineTotal.toFixed(2)}</div>
+                  <div className="font-semibold text-sm">
+                    {formatCurrency(lineTotal, data.currencyCode)}
+                  </div>
                 </div>
               );
             })}
@@ -207,12 +222,16 @@ export default function PublicProposalPage() {
             <div className="pt-3 border-t border-slate-800 space-y-1.5 text-sm">
               <div className="flex justify-between">
                 <span className="text-slate-400">Total Package Value</span>
-                <span className="font-bold text-lg">${liveTotal.toFixed(2)}</span>
+                <span className="font-bold text-lg">
+                  {formatCurrency(liveTotal, data.currencyCode)}
+                </span>
               </div>
               {data.depositPercent > 0 && (
                 <div className="flex justify-between text-violet-300">
                   <span>Booking Deposit Due ({data.depositPercent}%)</span>
-                  <span className="font-semibold">${depositDue.toFixed(2)}</span>
+                  <span className="font-semibold">
+                    {formatCurrency(depositDue, data.currencyCode)}
+                  </span>
                 </div>
               )}
             </div>
@@ -236,15 +255,37 @@ export default function PublicProposalPage() {
         {/* E-Sign or Accepted Receipt */}
         {isAccepted ? (
           <Card className="bg-emerald-950/30 border-emerald-500/30 text-slate-100">
-            <CardContent className="p-6 flex items-start gap-3">
-              <CheckCircle2 className="h-6 w-6 text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <h3 className="font-semibold text-emerald-300">Proposal Accepted &amp; Signed</h3>
-                <p className="text-sm text-slate-300 mt-1">
-                  Signed by <strong>{data.signedByName}</strong>
-                  {data.signedAt ? ` on ${formatCalendarDate(data.signedAt, "PPpp")}` : ""}.
-                </p>
+            <CardContent className="p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="h-6 w-6 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="font-semibold text-emerald-300">Proposal Accepted &amp; Signed</h3>
+                  <p className="text-sm text-slate-300 mt-1">
+                    Signed by <strong>{data.signedByName}</strong>
+                    {data.signedAt ? ` on ${formatCalendarDate(data.signedAt, "PPpp")}` : ""}.
+                  </p>
+                </div>
               </div>
+
+              {(data.bankDetails?.bankName || data.bankDetails?.bankAccountNumber) && (
+                <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 text-xs space-y-1">
+                  <p className="font-semibold text-slate-200 uppercase">Bank Transfer Details</p>
+                  {data.bankDetails.bankName && <p>Bank: {data.bankDetails.bankName} {data.bankDetails.bankBranch ? `(${data.bankDetails.bankBranch})` : ""}</p>}
+                  {data.bankDetails.bankAccountName && <p>Account Name: {data.bankDetails.bankAccountName}</p>}
+                  {data.bankDetails.bankAccountNumber && <p>Account #: {data.bankDetails.bankAccountNumber}</p>}
+                  {data.bankDetails.paymentInstructions && (
+                    <p className="text-slate-400 pt-1">{data.bankDetails.paymentInstructions}</p>
+                  )}
+                </div>
+              )}
+
+              {data.portalToken && (
+                <Link href={`/portal/${data.portalToken}`} className="block">
+                  <Button className="w-full bg-violet-600 hover:bg-violet-500 text-white">
+                    <ExternalLink className="mr-2 h-4 w-4" /> View Your Client Portal
+                  </Button>
+                </Link>
+              )}
             </CardContent>
           </Card>
         ) : (

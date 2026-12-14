@@ -309,8 +309,36 @@ export interface ExpenseRecord {
   createdAt: string;
 }
 
+export interface StudioBankDetailsDto {
+  bankName: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankBranch: string | null;
+  paymentInstructions: string | null;
+}
+
+export interface StudioSettingsDto {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+  brandColor: string | null;
+  currencyCode: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  bankName: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankBranch: string | null;
+  paymentInstructions: string | null;
+  defaultContractTerms: string | null;
+}
+
 export interface PublicCallSheetDto {
   studioName: string;
+  studioLogoUrl?: string | null;
+  brandColor?: string | null;
   shootTitle: string;
   date: string;
   startTime: string;
@@ -373,6 +401,10 @@ export interface DeliverableSummaryDto {
 
 export interface PublicClientPortalDto {
   studioName: string;
+  studioLogoUrl?: string | null;
+  brandColor?: string | null;
+  currencyCode?: string;
+  bankDetails?: StudioBankDetailsDto | null;
   projectTitle: string;
   projectStatus: ProjectStatus | string;
   clientName: string;
@@ -451,6 +483,11 @@ export interface ProposalRecord {
 
 export interface PublicProposalDto {
   studioName: string;
+  studioLogoUrl?: string | null;
+  brandColor?: string | null;
+  currencyCode?: string;
+  bankDetails?: StudioBankDetailsDto | null;
+  portalToken?: string | null;
   clientName: string;
   title: string;
   status: ProposalStatus | string;

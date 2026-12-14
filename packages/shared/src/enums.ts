@@ -22,7 +22,7 @@ export type Role = (typeof Role)[keyof typeof Role];
 
 /**
  * Roles that a Tenant Owner/Admin is allowed to assign within their studio.
- * Explicitly excludes SUPER_ADMIN to prevent platform privilege escalation.
+ * Explicitly excludes SUPER_ADMIN (platform) and CLIENT (clients use magic-link portals/proposals).
  */
 export const TENANT_ASSIGNABLE_ROLES = [
   Role.OWNER,
@@ -33,10 +33,16 @@ export const TENANT_ASSIGNABLE_ROLES = [
   Role.CAMERAMAN,
   Role.ACCOUNTANT,
   Role.MEMBER,
-  Role.CLIENT,
   Role.FREELANCER,
 ] as const;
 export type TenantAssignableRole = (typeof TENANT_ASSIGNABLE_ROLES)[number];
+
+export const EXECUTIVE_ROLES = [Role.OWNER, Role.ADMIN] as const;
+export type ExecutiveRole = (typeof EXECUTIVE_ROLES)[number];
+
+export function isExecutiveRole(role: string): boolean {
+  return (EXECUTIVE_ROLES as readonly string[]).includes(role);
+}
 
 export const ClientType = {
   WEDDING: 'WEDDING',

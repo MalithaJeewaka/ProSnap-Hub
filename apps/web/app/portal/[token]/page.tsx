@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { format } from "date-fns";
 import { DeliverableStage, type PublicClientPortalDto } from "@lumi/shared";
 import { formatCalendarDate } from "@/lib/dates";
+import { formatCurrency } from "@/features/settings/api/settings";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ export default function PublicClientPortalPage() {
   const [data, setData] = useState<PublicClientPortalDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -88,8 +90,18 @@ export default function PublicClientPortalPage() {
         {/* Luxury Header */}
         <div className="rounded-2xl bg-gradient-to-br from-violet-600/30 via-slate-900 to-slate-900 border border-violet-500/30 p-6 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-widest text-violet-300 flex items-center gap-1.5">
-              <Camera className="h-3.5 w-3.5" /> {data.studioName}
+            <span className="text-xs font-semibold uppercase tracking-widest text-violet-300 flex items-center gap-2">
+              {data.studioLogoUrl && !logoError ? (
+                <img
+                  src={data.studioLogoUrl}
+                  alt={data.studioName}
+                  className="h-6 w-6 rounded object-contain bg-white/10"
+                  onError={() => setLogoError(true)}
+                />
+              ) : (
+                <Camera className="h-3.5 w-3.5" />
+              )}
+              {data.studioName}
             </span>
             <Badge className="bg-violet-500/20 text-violet-200 border-violet-400/30" variant="outline">
               {data.projectStatus.replace(/_/g, " ")}
@@ -198,21 +210,44 @@ export default function PublicClientPortalPage() {
             <div className="grid grid-cols-3 gap-3 text-center">
               <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
                 <p className="text-[11px] uppercase text-slate-400">Total Billed</p>
-                <p className="text-lg font-bold mt-0.5">${data.financialSummary.totalBilled}</p>
+                <p className="text-lg font-bold mt-0.5">
+                  {formatCurrency(data.financialSummary.totalBilled, data.currencyCode)}
+                </p>
               </div>
               <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
                 <p className="text-[11px] uppercase text-slate-400">Paid</p>
                 <p className="text-lg font-bold mt-0.5 text-emerald-400">
-                  ${data.financialSummary.totalPaid}
+                  {formatCurrency(data.financialSummary.totalPaid, data.currencyCode)}
                 </p>
               </div>
               <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
                 <p className="text-[11px] uppercase text-slate-400">Balance Due</p>
                 <p className="text-lg font-bold mt-0.5 text-amber-400">
-                  ${data.financialSummary.balanceDue}
+                  {formatCurrency(data.financialSummary.balanceDue, data.currencyCode)}
                 </p>
               </div>
             </div>
+
+            {(data.bankDetails?.bankName || data.bankDetails?.bankAccountNumber) && (
+              <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 text-xs space-y-1">
+                <p className="font-semibold text-slate-200 uppercase">Bank Transfer Details</p>
+                {data.bankDetails.bankName && (
+                  <p>
+                    Bank: {data.bankDetails.bankName}{" "}
+                    {data.bankDetails.bankBranch ? `(${data.bankDetails.bankBranch})` : ""}
+                  </p>
+                )}
+                {data.bankDetails.bankAccountName && (
+                  <p>Account Name: {data.bankDetails.bankAccountName}</p>
+                )}
+                {data.bankDetails.bankAccountNumber && (
+                  <p>Account #: {data.bankDetails.bankAccountNumber}</p>
+                )}
+                {data.bankDetails.paymentInstructions && (
+                  <p className="text-slate-400 pt-1">{data.bankDetails.paymentInstructions}</p>
+                )}
+              </div>
+            )}
 
             {data.invoices.length > 0 && (
               <div className="space-y-2">

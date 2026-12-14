@@ -3,7 +3,7 @@ import { RoleGuard } from "@/features/auth/components/role-guard";
 
 export default function SecurityLayout({ children }: { children: React.ReactNode }) {
   return (
-    <RoleGuard requiredPermissions={[Permission.SETTINGS_MANAGE]}>
+    <RoleGuard requiredPermissions={[Permission.AUDIT_VIEW]}>
       {children}
     </RoleGuard>
   );

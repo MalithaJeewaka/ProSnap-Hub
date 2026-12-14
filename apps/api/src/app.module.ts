@@ -23,6 +23,7 @@ import { TasksModule } from './tasks/tasks.module';
 import { FinanceModule } from './finance/finance.module';
 import { DeliverablesModule } from './deliverables/deliverables.module';
 import { ProposalsModule } from './proposals/proposals.module';
+import { SettingsModule } from './settings/settings.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './auth/guards/permissions.guard';
 import { PlanGuard } from './auth/guards/plan.guard';
@@ -62,6 +63,7 @@ import { AuditInterceptor } from './common/interceptors/audit.interceptor';
     FinanceModule,
     DeliverablesModule,
     ProposalsModule,
+    SettingsModule,
   ],
   controllers: [AppController],
   providers: [

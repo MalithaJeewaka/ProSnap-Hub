@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { ViewInvoiceDialog } from "./view-invoice-dialog";
 import { CreateInvoiceDialog } from "./create-invoice-dialog";
+import { WhatsAppShareButton } from "@/components/shared/whatsapp-share-button";
 
 interface InvoicesListProps {
   projectId?: string;
@@ -127,7 +128,19 @@ export function InvoicesList({ projectId }: InvoicesListProps) {
                   ${Number(invoice.total).toFixed(2)}
                 </TableCell>
                 <TableCell className="text-right font-medium">
-                  ${Number(invoice.balanceDue).toFixed(2)}
+                  <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                    <span>${Number(invoice.balanceDue).toFixed(2)}</span>
+                    {(invoice.status === InvoiceStatus.SENT ||
+                      invoice.status === InvoiceStatus.PARTIAL ||
+                      invoice.status === InvoiceStatus.OVERDUE) && (
+                      <WhatsAppShareButton
+                        size="icon"
+                        variant="ghost"
+                        label="Send payment reminder"
+                        message={`Hi ${formatPersonName(invoice.client)}, friendly reminder regarding Invoice ${invoice.number} (Balance Due: $${Number(invoice.balanceDue).toFixed(2)}, Due: ${formatCalendarDate(invoice.dueDate)}).`}
+                      />
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}

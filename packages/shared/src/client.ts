@@ -9,6 +9,7 @@ import {
   PublicCallSheetDto,
   PublicClientPortalDto,
   PublicProposalDto,
+  StudioSettingsDto,
 } from './models';
 import type {
   AcceptProposalInput,
@@ -19,6 +20,7 @@ import type {
   UpdateDeliverableInput,
   UpdateProjectPortalInput,
   UpdateProposalInput,
+  UpdateStudioSettingsInput,
 } from './schemas';
 
 /**
@@ -102,6 +104,15 @@ export interface LumiClient {
   deleteProposal(id: string): Promise<void>;
   getPublicProposal(token: string): Promise<PublicProposalDto>;
   acceptPublicProposal(token: string, payload: AcceptProposalInput): Promise<PublicProposalDto>;
+  getStudioSettings(): Promise<StudioSettingsDto>;
+  updateStudioSettings(payload: UpdateStudioSettingsInput): Promise<StudioSettingsDto>;
+  getCrewAvailability(params: {
+    start: string;
+    end: string;
+    excludeShootId?: string;
+  }): Promise<{ userId: string; shootId: string; shootTitle: string; startsAt: string; endsAt: string }[]>;
+  checkoutAllShootEquipment(shootId: string): Promise<{ count: number }>;
+  checkinAllShootEquipment(shootId: string): Promise<{ count: number }>;
 }
 
 /**
@@ -364,5 +375,17 @@ export function createLumiClient(config: LumiClientConfig): LumiClient {
         body: payload,
         skipAuthRefresh: true,
       }),
+    getStudioSettings: () =>
+      request<StudioSettingsDto>('/settings/studio', { method: 'GET' }),
+    updateStudioSettings: (payload: UpdateStudioSettingsInput) =>
+      request<StudioSettingsDto>('/settings/studio', { method: 'PATCH', body: payload }),
+    getCrewAvailability: (params: { start: string; end: string; excludeShootId?: string }) =>
+      request<
+        { userId: string; shootId: string; shootTitle: string; startsAt: string; endsAt: string }[]
+      >('/shoots/crew-availability', { method: 'GET', query: params }),
+    checkoutAllShootEquipment: (shootId: string) =>
+      request<{ count: number }>(`/shoots/${shootId}/equipment/checkout-all`, { method: 'POST' }),
+    checkinAllShootEquipment: (shootId: string) =>
+      request<{ count: number }>(`/shoots/${shootId}/equipment/checkin-all`, { method: 'POST' }),
   };
 }

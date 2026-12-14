@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ArrowLeft, Clock, Loader2, MapPin } from "lucide-react";
+import { toast } from "sonner";
+import { ArrowLeft, ArrowLeftCircle, ArrowRightCircle, Clock, Loader2, MapPin, Wrench } from "lucide-react";
 
+import api from "@/lib/api";
 import { useShoot } from "@/features/shoots/api/shoots";
 import { ShootAssignments } from "@/features/shoots/components/shoot-assignments";
 import { ChecklistManager } from "@/features/checklists/components/checklist-manager";
@@ -16,8 +19,37 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function ShootDetailPage() {
   const params = useParams();
+  const queryClient = useQueryClient();
   const id = params.id as string;
   const { data: shoot, isLoading, error } = useShoot(id);
+
+  const checkoutAllMutation = useMutation({
+    mutationFn: async () => (await api.post<{ count: number }>(`/shoots/${id}/equipment/checkout-all`)).data,
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["shoot", id] });
+      queryClient.invalidateQueries({ queryKey: ["equipment"] });
+      toast.success(
+        res.count > 0
+          ? `Checked out ${res.count} reserved item(s)`
+          : "No reserved items to check out",
+      );
+    },
+    onError: () => toast.error("Failed to check out reserved gear"),
+  });
+
+  const checkinAllMutation = useMutation({
+    mutationFn: async () => (await api.post<{ count: number }>(`/shoots/${id}/equipment/checkin-all`)).data,
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["shoot", id] });
+      queryClient.invalidateQueries({ queryKey: ["equipment"] });
+      toast.success(
+        res.count > 0
+          ? `Checked in ${res.count} item(s) to Available`
+          : "No checked-out items to check in",
+      );
+    },
+    onError: () => toast.error("Failed to check in gear"),
+  });
 
   if (isLoading) {
     return (
@@ -81,6 +113,37 @@ export default function ShootDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 space-y-0">
+          <CardTitle className="flex items-center gap-2">
+            <Wrench className="h-4 w-4" /> Reserved &amp; Assigned Equipment
+          </CardTitle>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={checkoutAllMutation.isPending}
+              onClick={() => checkoutAllMutation.mutate()}
+            >
+              <ArrowRightCircle className="mr-1.5 h-4 w-4" /> Check Out All Reserved Gear
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={checkinAllMutation.isPending}
+              onClick={() => checkinAllMutation.mutate()}
+            >
+              <ArrowLeftCircle className="mr-1.5 h-4 w-4" /> Check In All
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <p className="text-xs text-muted-foreground">
+            Use the 1-click buttons above on shoot day to transition reserved gear to In Use and return it afterward.
+          </p>
+        </CardContent>
+      </Card>
 
       <CommentsSection resourceType="shootId" resourceId={shoot.id} />
     </div>

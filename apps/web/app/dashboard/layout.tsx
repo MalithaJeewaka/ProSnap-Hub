@@ -18,6 +18,7 @@ import {
   LogOut,
   Menu,
   Receipt,
+  Settings,
   ShieldCheck,
   UserCircle,
   Users,
@@ -38,46 +39,87 @@ interface NavItem {
   permission?: Permission
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/dashboard/projects", label: "Projects", icon: Briefcase, permission: Permission.PROJECTS_VIEW },
-  { href: "/dashboard/post-production", label: "Post-Production", icon: Layers, permission: Permission.PROJECTS_VIEW },
-  { href: "/dashboard/proposals", label: "Proposals", icon: FileSignature, permission: Permission.PROJECTS_VIEW },
-  { href: "/dashboard/calendar", label: "Calendar", icon: CalendarIcon, permission: Permission.SHOOTS_VIEW },
-  { href: "/dashboard/equipment", label: "Equipment", icon: Camera, permission: Permission.EQUIPMENT_VIEW },
-  { href: "/dashboard/tasks", label: "Tasks", icon: CheckSquare, permission: Permission.TASKS_VIEW },
-  { href: "/dashboard/invoices", label: "Invoices", icon: CreditCard, permission: Permission.FINANCE_VIEW },
-  { href: "/dashboard/expenses", label: "Expenses", icon: Receipt, permission: Permission.FINANCE_VIEW },
-  { href: "/dashboard/clients", label: "Clients", icon: Users, permission: Permission.CLIENTS_VIEW },
-  { href: "/dashboard/users", label: "Staff", icon: Users, permission: Permission.USERS_MANAGE },
-  { href: "/dashboard/security", label: "Security", icon: ShieldCheck, permission: Permission.SETTINGS_MANAGE },
-  { href: "/dashboard/tenants", label: "Studios", icon: Building2, permission: Permission.TENANTS_MANAGE },
+interface NavGroup {
+  label: string
+  items: NavItem[]
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: "Overview",
+    items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
+  },
+  {
+    label: "Sales",
+    items: [
+      { href: "/dashboard/clients", label: "Clients", icon: Users, permission: Permission.CLIENTS_VIEW },
+      { href: "/dashboard/proposals", label: "Proposals", icon: FileSignature, permission: Permission.PROJECTS_VIEW },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { href: "/dashboard/projects", label: "Projects", icon: Briefcase, permission: Permission.PROJECTS_VIEW },
+      { href: "/dashboard/calendar", label: "Shoots & Calendar", icon: CalendarIcon, permission: Permission.SHOOTS_VIEW },
+      { href: "/dashboard/equipment", label: "Equipment", icon: Camera, permission: Permission.EQUIPMENT_VIEW },
+      { href: "/dashboard/post-production", label: "Post-Production", icon: Layers, permission: Permission.PROJECTS_VIEW },
+      { href: "/dashboard/tasks", label: "Tasks", icon: CheckSquare, permission: Permission.TASKS_VIEW },
+    ],
+  },
+  {
+    label: "Finance",
+    items: [
+      { href: "/dashboard/invoices", label: "Invoices", icon: CreditCard, permission: Permission.FINANCE_VIEW },
+      { href: "/dashboard/expenses", label: "Expenses", icon: Receipt, permission: Permission.FINANCE_VIEW },
+    ],
+  },
+  {
+    label: "Studio",
+    items: [
+      { href: "/dashboard/users", label: "Team", icon: Users, permission: Permission.USERS_MANAGE },
+      { href: "/dashboard/settings", label: "Settings", icon: Settings, permission: Permission.SETTINGS_MANAGE },
+      { href: "/dashboard/security", label: "Security", icon: ShieldCheck, permission: Permission.AUDIT_VIEW },
+      { href: "/dashboard/tenants", label: "Studios", icon: Building2, permission: Permission.TENANTS_MANAGE },
+    ],
+  },
 ]
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname()
   const { user } = useAuthStore()
 
-  const items = NAV_ITEMS.filter(
-    (item) => !item.permission || hasPermissions(user?.roles, [item.permission]),
-  )
-
   return (
-    <nav className="space-y-1 px-4" aria-label="Main navigation">
-      {items.map((item) => {
-        const active =
-          item.href === "/dashboard" ? pathname === item.href : pathname.startsWith(item.href)
+    <nav className="space-y-4 px-4 pb-6" aria-label="Main navigation">
+      {NAV_GROUPS.map((group) => {
+        const visibleItems = group.items.filter(
+          (item) => !item.permission || hasPermissions(user?.roles, [item.permission]),
+        )
+        if (visibleItems.length === 0) return null
         return (
-          <Link key={item.href} href={item.href} onClick={onNavigate}>
-            <Button
-              variant={active ? "secondary" : "ghost"}
-              className={cn("w-full justify-start", active && "font-semibold")}
-              aria-current={active ? "page" : undefined}
-            >
-              <item.icon className="mr-2 h-4 w-4" />
-              {item.label}
-            </Button>
-          </Link>
+          <div key={group.label} className="space-y-1">
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              {group.label}
+            </p>
+            {visibleItems.map((item) => {
+              const active =
+                item.href === "/dashboard" ? pathname === item.href : pathname.startsWith(item.href)
+              return (
+                <Link key={item.href} href={item.href} onClick={onNavigate}>
+                  <Button
+                    variant={active ? "secondary" : "ghost"}
+                    className={cn(
+                      "w-full justify-start h-9",
+                      active && "font-semibold",
+                    )}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <item.icon className="mr-2 h-4 w-4" />
+                    {item.label}
+                  </Button>
+                </Link>
+              )
+            })}
+          </div>
         )
       })}
     </nav>

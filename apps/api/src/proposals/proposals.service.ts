@@ -243,9 +243,20 @@ export class ProposalsService {
     return this.prisma.proposal.delete({ where: { id } });
   }
 
-  private mapToPublicDto(proposal: any): PublicProposalDto {
+  private mapToPublicDto(proposal: any, portalToken?: string | null): PublicProposalDto {
     return {
       studioName: proposal.tenant.name,
+      studioLogoUrl: proposal.tenant.logoUrl ?? null,
+      brandColor: proposal.tenant.brandColor ?? null,
+      currencyCode: proposal.tenant.currencyCode ?? 'USD',
+      bankDetails: {
+        bankName: proposal.tenant.bankName ?? null,
+        bankAccountName: proposal.tenant.bankAccountName ?? null,
+        bankAccountNumber: proposal.tenant.bankAccountNumber ?? null,
+        bankBranch: proposal.tenant.bankBranch ?? null,
+        paymentInstructions: proposal.tenant.paymentInstructions ?? null,
+      },
+      portalToken: portalToken ?? proposal.project?.portalToken ?? null,
       clientName: [proposal.client.firstName, proposal.client.lastName].filter(Boolean).join(' '),
       title: proposal.title,
       status: proposal.status,
@@ -289,7 +300,20 @@ export class ProposalsService {
         total: true,
         signedByName: true,
         signedAt: true,
-        tenant: { select: { name: true } },
+        tenant: {
+          select: {
+            name: true,
+            logoUrl: true,
+            brandColor: true,
+            currencyCode: true,
+            bankName: true,
+            bankAccountName: true,
+            bankAccountNumber: true,
+            bankBranch: true,
+            paymentInstructions: true,
+          },
+        },
+        project: { select: { portalToken: true } },
         client: { select: { firstName: true, lastName: true } },
         items: {
           orderBy: { position: 'asc' },
@@ -325,7 +349,20 @@ export class ProposalsService {
     const proposal = await this.prisma.proposal.findFirst({
       where: { token },
       include: {
-        tenant: { select: { name: true } },
+        tenant: {
+          select: {
+            name: true,
+            logoUrl: true,
+            brandColor: true,
+            currencyCode: true,
+            bankName: true,
+            bankAccountName: true,
+            bankAccountNumber: true,
+            bankBranch: true,
+            paymentInstructions: true,
+          },
+        },
+        project: { select: { id: true, portalToken: true } },
         client: { select: { id: true, firstName: true, lastName: true } },
         items: { orderBy: { position: 'asc' } },
       },
@@ -359,17 +396,33 @@ export class ProposalsService {
       const { subtotal, total } = this.computeProposalTotals(updatedItems);
 
       let projectId = proposal.projectId;
+      let portalToken = proposal.project?.portalToken ?? null;
+
       if (!projectId) {
+        portalToken = randomBytes(32).toString('base64url');
         const createdProject = await tx.project.create({
           data: {
             tenantId: proposal.tenantId,
             clientId: proposal.clientId,
             title: proposal.title,
             status: 'CONFIRMED',
+            portalEnabled: true,
+            portalToken,
           },
           select: { id: true },
         });
         projectId = createdProject.id;
+      } else {
+        if (!portalToken) {
+          portalToken = randomBytes(32).toString('base64url');
+        }
+        await tx.project.update({
+          where: { id: projectId },
+          data: {
+            portalEnabled: true,
+            portalToken,
+          },
+        });
       }
 
       let invoiceId = proposal.invoiceId;
@@ -411,7 +464,7 @@ export class ProposalsService {
         }
       }
 
-      return tx.proposal.update({
+      const updatedProposal = await tx.proposal.update({
         where: { id: proposal.id },
         data: {
           status: ProposalStatus.ACCEPTED,
@@ -424,13 +477,26 @@ export class ProposalsService {
           invoiceId,
         },
         include: {
-          tenant: { select: { name: true } },
+          tenant: {
+            select: {
+              name: true,
+              logoUrl: true,
+              brandColor: true,
+              currencyCode: true,
+              bankName: true,
+              bankAccountName: true,
+              bankAccountNumber: true,
+              bankBranch: true,
+              paymentInstructions: true,
+            },
+          },
           client: { select: { firstName: true, lastName: true } },
           items: { orderBy: { position: 'asc' } },
         },
       });
+      return { updatedProposal, portalToken };
     });
 
-    return this.mapToPublicDto(updated);
+    return this.mapToPublicDto(updated.updatedProposal, updated.portalToken);
   }
 }

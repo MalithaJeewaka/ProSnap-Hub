@@ -355,7 +355,17 @@ export class ProjectsService {
         title: true,
         status: true,
         tenant: {
-          select: { name: true },
+          select: {
+            name: true,
+            logoUrl: true,
+            brandColor: true,
+            currencyCode: true,
+            bankName: true,
+            bankAccountName: true,
+            bankAccountNumber: true,
+            bankBranch: true,
+            paymentInstructions: true,
+          },
         },
         client: {
           select: { firstName: true, lastName: true },
@@ -411,6 +421,16 @@ export class ProjectsService {
 
     return {
       studioName: project.tenant.name,
+      studioLogoUrl: project.tenant.logoUrl,
+      brandColor: project.tenant.brandColor,
+      currencyCode: project.tenant.currencyCode,
+      bankDetails: {
+        bankName: project.tenant.bankName,
+        bankAccountName: project.tenant.bankAccountName,
+        bankAccountNumber: project.tenant.bankAccountNumber,
+        bankBranch: project.tenant.bankBranch,
+        paymentInstructions: project.tenant.paymentInstructions,
+      },
       projectTitle: project.title,
       projectStatus: project.status,
       clientName: [project.client.firstName, project.client.lastName].filter(Boolean).join(' '),

@@ -8,7 +8,8 @@ import axios from "axios"
 import { toast } from "sonner"
 import { Copy, Loader2 } from "lucide-react"
 import { z } from "zod"
-import { TenantAssignableRoleSchema, type InviteStaffInput } from "@lumi/shared"
+import { Role, TenantAssignableRoleSchema, isExecutiveRole, type InviteStaffInput } from "@lumi/shared"
+import { useAuthStore } from "@/store/use-auth-store"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,6 +32,8 @@ const InviteFormSchema = z.object({
 })
 
 export function InviteUserForm() {
+  const { user: currentUser } = useAuthStore()
+  const isOwner = Boolean(currentUser?.roles?.includes(Role.OWNER) || currentUser?.roles?.includes(Role.SUPER_ADMIN))
   const [open, setOpen] = useState(false)
   const [invite, setInvite] = useState<InviteResult | null>(null)
   const queryClient = useQueryClient()
@@ -127,7 +130,7 @@ export function InviteUserForm() {
             <div className="grid gap-2">
               <Label>Assign Roles</Label>
               <div className="grid grid-cols-2 gap-2 border p-3 rounded-md">
-                {ASSIGNABLE_ROLE_OPTIONS.map((role) => (
+                {ASSIGNABLE_ROLE_OPTIONS.filter((r) => isOwner || !isExecutiveRole(r.id)).map((role) => (
                   <div key={role.id} className="flex items-center space-x-2">
                     <Checkbox
                       id={`invite-role-${role.id}`}
