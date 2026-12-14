@@ -394,7 +394,8 @@ export type UpdateDeliverableInput = z.infer<typeof updateDeliverableSchema>;
 export const listDeliverablesQuerySchema = z.object({
   projectId: UuidSchema.optional(),
   stage: z.nativeEnum(DeliverableStage).optional(),
-  assigneeId: UuidSchema.optional(),
+  assigneeId: z.union([UuidSchema, z.literal('unassigned')]).optional(),
+  unassignedOnly: z.coerce.boolean().optional(),
   type: z.nativeEnum(DeliverableType).optional(),
   overdueOnly: z.coerce.boolean().optional(),
   search: z.string().trim().max(200).optional(),

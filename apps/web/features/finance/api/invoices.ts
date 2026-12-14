@@ -52,7 +52,7 @@ function invalidateFinanceQueries(
   queryClient.invalidateQueries({ queryKey: ["dashboard-invoices-overdue"] });
 }
 
-export const useInvoices = (projectId?: string) => {
+export const useInvoices = (projectId?: string, options?: { enabled?: boolean }) => {
   return useQuery({
     queryKey: ["invoices", projectId ?? "all"],
     queryFn: async () => {
@@ -61,6 +61,7 @@ export const useInvoices = (projectId?: string) => {
       });
       return data;
     },
+    enabled: options?.enabled ?? true,
   });
 };
 

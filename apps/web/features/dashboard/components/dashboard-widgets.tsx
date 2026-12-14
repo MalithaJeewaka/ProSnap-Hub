@@ -141,7 +141,7 @@ export function DashboardWidgets() {
     const { user } = useAuthStore()
     const canShoots = hasPermissions(user?.roles, [Permission.SHOOTS_VIEW])
     const canFinance = hasPermissions(user?.roles, [Permission.FINANCE_VIEW])
-    const canAudit = hasPermissions(user?.roles, [Permission.SETTINGS_MANAGE])
+    const canAudit = hasPermissions(user?.roles, [Permission.AUDIT_VIEW])
 
     if (!canShoots && !canFinance && !canAudit) return null
 

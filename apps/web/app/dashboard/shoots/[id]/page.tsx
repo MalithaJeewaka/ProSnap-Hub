@@ -5,7 +5,9 @@ import { useParams } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowLeftCircle, ArrowRightCircle, Clock, Loader2, MapPin, Wrench } from "lucide-react";
+import { ArrowLeft, ArrowLeftCircle, ArrowRightCircle, Clock, ExternalLink, Loader2, MapPin, Wrench } from "lucide-react";
+import { Permission, hasPermissions } from "@lumi/shared";
+import { useAuthStore } from "@/store/use-auth-store";
 
 import api from "@/lib/api";
 import { useShoot } from "@/features/shoots/api/shoots";
@@ -20,6 +22,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export default function ShootDetailPage() {
   const params = useParams();
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+  const canManageShoots = hasPermissions(user?.roles, [Permission.SHOOTS_MANAGE]);
+  const canManageChecklists = hasPermissions(user?.roles, [Permission.CHECKLISTS_MANAGE]);
+  const canCheckoutEquipment = hasPermissions(user?.roles, [Permission.EQUIPMENT_CHECKOUT]);
   const id = params.id as string;
   const { data: shoot, isLoading, error } = useShoot(id);
 
@@ -91,7 +97,16 @@ export default function ShootDetailPage() {
           </div>
         </div>
 
-        <ShareCallSheetDialog shoot={shoot as any} />
+        <div className="flex flex-wrap items-center gap-2">
+          {(shoot as any).locationMapUrl && (
+            <a href={(shoot as any).locationMapUrl} target="_blank" rel="noreferrer">
+              <Button variant="outline" size="sm">
+                <ExternalLink className="mr-1.5 h-4 w-4" /> Open in Google Maps
+              </Button>
+            </a>
+          )}
+          {canManageShoots && <ShareCallSheetDialog shoot={shoot as any} />}
+        </div>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -109,7 +124,7 @@ export default function ShootDetailPage() {
             <CardTitle>Shot List &amp; Checklists</CardTitle>
           </CardHeader>
           <CardContent>
-            <ChecklistManager shootId={shoot.id} />
+            <ChecklistManager shootId={shoot.id} readOnly={!canManageChecklists} />
           </CardContent>
         </Card>
       </div>
@@ -119,24 +134,26 @@ export default function ShootDetailPage() {
           <CardTitle className="flex items-center gap-2">
             <Wrench className="h-4 w-4" /> Reserved &amp; Assigned Equipment
           </CardTitle>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={checkoutAllMutation.isPending}
-              onClick={() => checkoutAllMutation.mutate()}
-            >
-              <ArrowRightCircle className="mr-1.5 h-4 w-4" /> Check Out All Reserved Gear
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={checkinAllMutation.isPending}
-              onClick={() => checkinAllMutation.mutate()}
-            >
-              <ArrowLeftCircle className="mr-1.5 h-4 w-4" /> Check In All
-            </Button>
-          </div>
+          {canCheckoutEquipment && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={checkoutAllMutation.isPending}
+                onClick={() => checkoutAllMutation.mutate()}
+              >
+                <ArrowRightCircle className="mr-1.5 h-4 w-4" /> Check Out All Reserved Gear
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={checkinAllMutation.isPending}
+                onClick={() => checkinAllMutation.mutate()}
+              >
+                <ArrowLeftCircle className="mr-1.5 h-4 w-4" /> Check In All
+              </Button>
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           <p className="text-xs text-muted-foreground">

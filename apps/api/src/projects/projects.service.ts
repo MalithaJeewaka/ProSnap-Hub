@@ -145,7 +145,7 @@ export class ProjectsService {
     });
   }
 
-  async findAll(tenantId: string, query?: ListQueryOptions) {
+  async findAll(tenantId: string, query?: ListQueryOptions, canViewClients = true) {
     const pagination = resolvePaginationParams(query);
     const where: Prisma.ProjectWhereInput = { tenantId };
 
@@ -162,7 +162,9 @@ export class ProjectsService {
       this.prisma.project.findMany({
         where,
         include: {
-          client: { select: { id: true, firstName: true, lastName: true, email: true } },
+          client: canViewClients
+            ? { select: { id: true, firstName: true, lastName: true, email: true } }
+            : { select: { id: true, firstName: true, lastName: true } },
           _count: { select: { shoots: { where: { deletedAt: null } } } },
         },
         orderBy: { updatedAt: 'desc' },
@@ -175,11 +177,13 @@ export class ProjectsService {
     return formatMaybePaginated(items, total, pagination);
   }
 
-  async findOne(id: string, tenantId: string) {
+  async findOne(id: string, tenantId: string, canViewClients = true) {
     const project = await this.prisma.project.findFirst({
       where: { id, tenantId },
       include: {
-        client: true,
+        client: canViewClients
+          ? true
+          : { select: { id: true, firstName: true, lastName: true } },
         shoots: {
           where: { deletedAt: null },
           orderBy: { startsAt: 'asc' },

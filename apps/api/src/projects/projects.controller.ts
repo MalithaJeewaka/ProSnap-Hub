@@ -10,7 +10,7 @@ import {
   Query,
   Request,
 } from '@nestjs/common';
-import { Permission } from '@lumi/shared';
+import { Permission, hasPermissions } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
@@ -39,7 +39,8 @@ export class ProjectsController {
   @Get()
   @RequirePermissions(Permission.PROJECTS_VIEW)
   findAll(@Request() req: AuthenticatedRequest, @Query() pagination: PaginationQueryDto) {
-    return this.projectsService.findAll(req.user.tenantId, pagination);
+    const canViewClients = hasPermissions(req.user.roles, [Permission.CLIENTS_VIEW]);
+    return this.projectsService.findAll(req.user.tenantId, pagination, canViewClients);
   }
 
   @Get(':id/profitability')
@@ -51,7 +52,8 @@ export class ProjectsController {
   @Get(':id')
   @RequirePermissions(Permission.PROJECTS_VIEW)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
-    return this.projectsService.findOne(id, req.user.tenantId);
+    const canViewClients = hasPermissions(req.user.roles, [Permission.CLIENTS_VIEW]);
+    return this.projectsService.findOne(id, req.user.tenantId, canViewClients);
   }
 
   @Patch(':id')

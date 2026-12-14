@@ -27,7 +27,7 @@ export class ClientsService {
     });
   }
 
-  async findAll(tenantId: string, query?: ListQueryOptions) {
+  async findAll(tenantId: string, query?: ListQueryOptions, canViewFinance = true) {
     const pagination = resolvePaginationParams(query);
     const where: Prisma.ClientWhereInput = { tenantId };
 
@@ -104,9 +104,13 @@ export class ClientsService {
         activeProjectsCount,
         totalProjectsCount,
         nextShootDate,
-        lifetimeValue,
-        balanceDue,
-        overdueAmount,
+        ...(canViewFinance
+          ? {
+              lifetimeValue,
+              balanceDue,
+              overdueAmount,
+            }
+          : {}),
       };
     });
 
@@ -131,7 +135,7 @@ export class ClientsService {
     return client;
   }
 
-  async getOverview(id: string, tenantId: string) {
+  async getOverview(id: string, tenantId: string, canViewFinance = true) {
     const now = new Date();
     const client = await this.prisma.client.findFirst({
       where: { id, tenantId },
@@ -201,33 +205,45 @@ export class ClientsService {
         title: `Project created: ${p.title}`,
         timestamp: p.createdAt,
       })),
-      ...client.invoices.map((inv) => ({
-        id: `inv-${inv.id}`,
-        type: 'INVOICE_ISSUED',
-        title: `Invoice ${inv.number} (${inv.status}) — $${Number(inv.total).toFixed(2)}`,
-        timestamp: inv.issuedDate,
-      })),
-      ...allPayments.map((pay) => ({
-        id: `pay-${pay.id}`,
-        type: 'PAYMENT_RECEIVED',
-        title: `Payment received ($${Number(pay.amount).toFixed(2)}) for ${pay.invoiceNumber}`,
-        timestamp: pay.date,
-      })),
+      ...(canViewFinance
+        ? [
+            ...client.invoices.map((inv) => ({
+              id: `inv-${inv.id}`,
+              type: 'INVOICE_ISSUED',
+              title: `Invoice ${inv.number} (${inv.status}) — $${Number(inv.total).toFixed(2)}`,
+              timestamp: inv.issuedDate,
+            })),
+            ...allPayments.map((pay) => ({
+              id: `pay-${pay.id}`,
+              type: 'PAYMENT_RECEIVED',
+              title: `Payment received ($${Number(pay.amount).toFixed(2)}) for ${pay.invoiceNumber}`,
+              timestamp: pay.date,
+            })),
+          ]
+        : []),
     ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
+    const { invoices: _invoices, ...clientWithoutInvoices } = client;
+
     return {
-      client,
-      summary: {
-        totalBilled: Number(totalBilledDec.toFixed(2)),
-        totalPaid: Number(totalPaidDec.toFixed(2)),
-        balanceDue: Number(balanceDueDec.toFixed(2)),
-        overdueAmount: Number(overdueDec.toFixed(2)),
-        nextShootDate: upcomingShoots[0]?.startsAt.toISOString() ?? null,
-      },
+      client: canViewFinance ? client : { ...clientWithoutInvoices, invoices: [] },
+      summary: canViewFinance
+        ? {
+            totalBilled: Number(totalBilledDec.toFixed(2)),
+            totalPaid: Number(totalPaidDec.toFixed(2)),
+            balanceDue: Number(balanceDueDec.toFixed(2)),
+            overdueAmount: Number(overdueDec.toFixed(2)),
+            nextShootDate: upcomingShoots[0]?.startsAt.toISOString() ?? null,
+          }
+        : {
+            nextShootDate: upcomingShoots[0]?.startsAt.toISOString() ?? null,
+          },
       upcomingShoots,
-      payments: allPayments.sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-      ),
+      payments: canViewFinance
+        ? allPayments.sort(
+            (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+          )
+        : [],
       milestones,
     };
   }

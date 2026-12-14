@@ -40,9 +40,14 @@ import {
   Repeat,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Permission, hasPermissions } from '@lumi/shared';
+import { useAuthStore } from '@/store/use-auth-store';
 
 export default function ClientsPage() {
   const router = useRouter();
+  const { user } = useAuthStore();
+  const canViewFinance = hasPermissions(user?.roles, [Permission.FINANCE_VIEW]);
+  const canManageFinance = hasPermissions(user?.roles, [Permission.FINANCE_MANAGE]);
   const { data: clients, isLoading, error } = useClients();
 
   const [search, setSearch] = useState('');
@@ -134,7 +139,7 @@ export default function ClientsPage() {
       </div>
 
       {/* Top KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-2 ${canViewFinance ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
         <Card>
           <CardContent className="p-4 flex items-center justify-between">
             <div>
@@ -144,17 +149,19 @@ export default function ClientsPage() {
             <Users className="h-5 w-5 text-blue-500" />
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground uppercase">Total Outstanding</p>
-              <p className="text-2xl font-bold mt-1 text-amber-600">
-                ${kpis.totalOutstanding.toFixed(2)}
-              </p>
-            </div>
-            <DollarSign className="h-5 w-5 text-amber-500" />
-          </CardContent>
-        </Card>
+        {canViewFinance && (
+          <Card>
+            <CardContent className="p-4 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground uppercase">Total Outstanding</p>
+                <p className="text-2xl font-bold mt-1 text-amber-600">
+                  ${kpis.totalOutstanding.toFixed(2)}
+                </p>
+              </div>
+              <DollarSign className="h-5 w-5 text-amber-500" />
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardContent className="p-4 flex items-center justify-between">
             <div>
@@ -211,26 +218,28 @@ export default function ClientsPage() {
             <SelectItem value="OTHER">Other</SelectItem>
           </SelectContent>
         </Select>
-        <div className="flex items-center gap-1.5">
-          <Button
-            size="sm"
-            variant={financialFilter === 'BALANCE_DUE' ? 'default' : 'outline'}
-            onClick={() =>
-              setFinancialFilter(financialFilter === 'BALANCE_DUE' ? 'ALL' : 'BALANCE_DUE')
-            }
-          >
-            Has Balance Due
-          </Button>
-          <Button
-            size="sm"
-            variant={financialFilter === 'OVERDUE' ? 'destructive' : 'outline'}
-            onClick={() =>
-              setFinancialFilter(financialFilter === 'OVERDUE' ? 'ALL' : 'OVERDUE')
-            }
-          >
-            Has Overdue Invoices
-          </Button>
-        </div>
+        {canViewFinance && (
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant={financialFilter === 'BALANCE_DUE' ? 'default' : 'outline'}
+              onClick={() =>
+                setFinancialFilter(financialFilter === 'BALANCE_DUE' ? 'ALL' : 'BALANCE_DUE')
+              }
+            >
+              Has Balance Due
+            </Button>
+            <Button
+              size="sm"
+              variant={financialFilter === 'OVERDUE' ? 'destructive' : 'outline'}
+              onClick={() =>
+                setFinancialFilter(financialFilter === 'OVERDUE' ? 'ALL' : 'OVERDUE')
+              }
+            >
+              Has Overdue Invoices
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* High-Signal Table */}
@@ -242,15 +251,15 @@ export default function ClientsPage() {
               <TableHead>Status</TableHead>
               <TableHead>Projects</TableHead>
               <TableHead>Next Shoot</TableHead>
-              <TableHead className="text-right">LTV</TableHead>
-              <TableHead className="text-right">Balance Due</TableHead>
+              {canViewFinance && <TableHead className="text-right">LTV</TableHead>}
+              {canViewFinance && <TableHead className="text-right">Balance Due</TableHead>}
               <TableHead className="text-right">Quick Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredClients.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center h-24 text-muted-foreground">
+                <TableCell colSpan={canViewFinance ? 7 : 5} className="text-center h-24 text-muted-foreground">
                   No clients match the current filters.
                 </TableCell>
               </TableRow>
@@ -292,25 +301,29 @@ export default function ClientsPage() {
                         ? formatCalendarDate(client.nextShootDate, 'MMM d, yyyy')
                         : '—'}
                     </TableCell>
-                    <TableCell className="text-right font-medium">
-                      ${(client.lifetimeValue ?? 0).toFixed(2)}
-                    </TableCell>
-                    <TableCell
-                      className={`text-right font-semibold ${
-                        overdue > 0
-                          ? 'text-red-600'
-                          : balance > 0
-                            ? 'text-amber-600'
-                            : 'text-muted-foreground'
-                      }`}
-                    >
-                      ${balance.toFixed(2)}
-                      {overdue > 0 && (
-                        <span className="block text-[10px] font-normal text-red-500">
-                          ${overdue.toFixed(2)} overdue
-                        </span>
-                      )}
-                    </TableCell>
+                    {canViewFinance && (
+                      <TableCell className="text-right font-medium">
+                        ${(client.lifetimeValue ?? 0).toFixed(2)}
+                      </TableCell>
+                    )}
+                    {canViewFinance && (
+                      <TableCell
+                        className={`text-right font-semibold ${
+                          overdue > 0
+                            ? 'text-red-600'
+                            : balance > 0
+                              ? 'text-amber-600'
+                              : 'text-muted-foreground'
+                        }`}
+                      >
+                        ${balance.toFixed(2)}
+                        {overdue > 0 && (
+                          <span className="block text-[10px] font-normal text-red-500">
+                            ${overdue.toFixed(2)} overdue
+                          </span>
+                        )}
+                      </TableCell>
+                    )}
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
                         {client.email && (
@@ -346,15 +359,17 @@ export default function ClientsPage() {
                         >
                           <FolderPlus className="h-4 w-4" />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="New Invoice"
-                          aria-label="New Invoice"
-                          onClick={() => setInvoiceClientId(client.id)}
-                        >
-                          <FilePlus className="h-4 w-4" />
-                        </Button>
+                        {canManageFinance && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="New Invoice"
+                            aria-label="New Invoice"
+                            onClick={() => setInvoiceClientId(client.id)}
+                          >
+                            <FilePlus className="h-4 w-4" />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -365,7 +380,7 @@ export default function ClientsPage() {
         </Table>
       </div>
 
-      {invoiceClientId && (
+      {canManageFinance && invoiceClientId && (
         <CreateInvoiceDialog
           open={Boolean(invoiceClientId)}
           onOpenChange={(open) => !open && setInvoiceClientId(null)}

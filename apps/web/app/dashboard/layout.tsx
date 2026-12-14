@@ -53,7 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Sales",
     items: [
       { href: "/dashboard/clients", label: "Clients", icon: Users, permission: Permission.CLIENTS_VIEW },
-      { href: "/dashboard/proposals", label: "Proposals", icon: FileSignature, permission: Permission.PROJECTS_VIEW },
+      { href: "/dashboard/proposals", label: "Proposals", icon: FileSignature, permission: Permission.PROPOSALS_VIEW },
     ],
   },
   {
@@ -62,7 +62,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/dashboard/projects", label: "Projects", icon: Briefcase, permission: Permission.PROJECTS_VIEW },
       { href: "/dashboard/calendar", label: "Shoots & Calendar", icon: CalendarIcon, permission: Permission.SHOOTS_VIEW },
       { href: "/dashboard/equipment", label: "Equipment", icon: Camera, permission: Permission.EQUIPMENT_VIEW },
-      { href: "/dashboard/post-production", label: "Post-Production", icon: Layers, permission: Permission.PROJECTS_VIEW },
+      { href: "/dashboard/post-production", label: "Post-Production", icon: Layers, permission: Permission.DELIVERABLES_VIEW },
       { href: "/dashboard/tasks", label: "Tasks", icon: CheckSquare, permission: Permission.TASKS_VIEW },
     ],
   },

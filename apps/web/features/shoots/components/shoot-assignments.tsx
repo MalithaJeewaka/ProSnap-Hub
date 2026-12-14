@@ -6,6 +6,8 @@ import api from "@/lib/api"
 import { useUsers } from "@/features/users/api/users"
 import { useAssignUser, useRemoveAssignment, Shoot } from "@/features/shoots/api/shoots"
 import { toast } from "sonner"
+import { Permission, hasPermissions } from "@lumi/shared"
+import { useAuthStore } from "@/store/use-auth-store"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -38,7 +40,9 @@ interface ShootAssignmentsProps {
 }
 
 export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmentsProps) {
-  const { data: users } = useUsers({ enabled: true })
+  const { user } = useAuthStore()
+  const canManageShoots = hasPermissions(user?.roles, [Permission.SHOOTS_MANAGE])
+  const { data: users } = useUsers({ enabled: canManageShoots })
   const { mutate: assignUser, isPending: isAssigning } = useAssignUser()
   const { mutate: removeAssignment, isPending: isRemoving } = useRemoveAssignment()
   
@@ -55,7 +59,7 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
           });
           return res.data;
       },
-      enabled: !!shoot?.startsAt && !!shoot?.endsAt
+      enabled: canManageShoots && !!shoot?.startsAt && !!shoot?.endsAt
   });
 
   // Determine current assignments based on mode
@@ -141,21 +145,24 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
                  <p className="text-xs text-muted-foreground">{assignment.role}</p>
                </div>
             </div>
-            <Button 
-                variant="ghost" 
-                size="icon" 
-                type="button"
-                className="text-destructive h-8 w-8"
-                onClick={() => handleRemove(assignment)}
-                disabled={isRemoving}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            {canManageShoots && (
+              <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  type="button"
+                  className="text-destructive h-8 w-8"
+                  onClick={() => handleRemove(assignment)}
+                  disabled={isRemoving}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         ))}
       </div>
       
       {/* Add Assignment */}
+      {canManageShoots && (
       <div className="flex items-end gap-2">
          <div className="w-32 space-y-2">
              <Select value={selectedRole} onValueChange={setSelectedRole}>
@@ -198,6 +205,7 @@ export function ShootAssignments({ shoot, value = [], onChange }: ShootAssignmen
             Add
          </Button>
       </div>
+      )}
     </div>
   )
 }

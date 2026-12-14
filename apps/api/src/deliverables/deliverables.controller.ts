@@ -24,25 +24,25 @@ export class DeliverablesController {
   constructor(private readonly deliverablesService: DeliverablesService) {}
 
   @Get('summary')
-  @RequirePermissions(Permission.PROJECTS_VIEW)
-  getSummary(@Request() req: AuthenticatedRequest) {
-    return this.deliverablesService.getSummary(req.user.tenantId);
+  @RequirePermissions(Permission.DELIVERABLES_VIEW)
+  getSummary(@Request() req: AuthenticatedRequest, @Query('assigneeId') assigneeId?: string) {
+    return this.deliverablesService.getSummary(req.user.tenantId, assigneeId);
   }
 
   @Get()
-  @RequirePermissions(Permission.PROJECTS_VIEW)
+  @RequirePermissions(Permission.DELIVERABLES_VIEW)
   findAll(@Request() req: AuthenticatedRequest, @Query() query: ListDeliverablesQueryDto) {
     return this.deliverablesService.findAll(req.user.tenantId, query);
   }
 
   @Post()
-  @RequirePermissions(Permission.PROJECTS_EDIT)
+  @RequirePermissions(Permission.DELIVERABLES_MANAGE)
   create(@Request() req: AuthenticatedRequest, @Body() dto: CreateDeliverableDto) {
     return this.deliverablesService.create(req.user.tenantId, dto);
   }
 
   @Patch(':id')
-  @RequirePermissions(Permission.PROJECTS_EDIT)
+  @RequirePermissions(Permission.DELIVERABLES_MANAGE)
   update(
     @Param('id') id: string,
     @Request() req: AuthenticatedRequest,
@@ -52,7 +52,7 @@ export class DeliverablesController {
   }
 
   @Delete(':id')
-  @RequirePermissions(Permission.PROJECTS_EDIT)
+  @RequirePermissions(Permission.DELIVERABLES_MANAGE)
   remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.deliverablesService.remove(id, req.user.tenantId);
   }

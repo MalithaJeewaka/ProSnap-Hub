@@ -13,7 +13,10 @@ function invalidateDeliverableQueries(queryClient: ReturnType<typeof useQueryCli
   queryClient.invalidateQueries({ queryKey: ["deliverables-summary"] });
 }
 
-export function useDeliverables(filters?: ListDeliverablesQueryInput) {
+export function useDeliverables(
+  filters?: ListDeliverablesQueryInput,
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: ["deliverables", filters ?? {}],
     queryFn: async () => {
@@ -21,6 +24,7 @@ export function useDeliverables(filters?: ListDeliverablesQueryInput) {
       if (filters?.projectId) params.projectId = filters.projectId;
       if (filters?.stage) params.stage = filters.stage;
       if (filters?.assigneeId) params.assigneeId = filters.assigneeId;
+      if (filters?.unassignedOnly) params.unassignedOnly = true;
       if (filters?.type) params.type = filters.type;
       if (filters?.overdueOnly) params.overdueOnly = true;
       if (filters?.search) params.search = filters.search;
@@ -28,16 +32,19 @@ export function useDeliverables(filters?: ListDeliverablesQueryInput) {
       const { data } = await api.get<DeliverableRecord[]>("/deliverables", { params });
       return data;
     },
+    enabled: options?.enabled ?? true,
   });
 }
 
-export function useDeliverableSummary() {
+export function useDeliverableSummary(options?: { assigneeId?: string; enabled?: boolean }) {
   return useQuery({
-    queryKey: ["deliverables-summary"],
+    queryKey: ["deliverables-summary", options?.assigneeId ?? "all"],
     queryFn: async () => {
-      const { data } = await api.get<DeliverableSummaryDto>("/deliverables/summary");
+      const params = options?.assigneeId ? { assigneeId: options.assigneeId } : undefined;
+      const { data } = await api.get<DeliverableSummaryDto>("/deliverables/summary", { params });
       return data;
     },
+    enabled: options?.enabled ?? true,
   });
 }
 

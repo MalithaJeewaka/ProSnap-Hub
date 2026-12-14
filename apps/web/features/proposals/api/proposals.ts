@@ -8,7 +8,10 @@ function invalidateProposalQueries(queryClient: ReturnType<typeof useQueryClient
   queryClient.invalidateQueries({ queryKey: ["invoices"] });
 }
 
-export function useProposals(filters?: { status?: string; clientId?: string; search?: string }) {
+export function useProposals(
+  filters?: { status?: string; clientId?: string; search?: string },
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: ["proposals", filters ?? {}],
     queryFn: async () => {
@@ -19,6 +22,7 @@ export function useProposals(filters?: { status?: string; clientId?: string; sea
       const { data } = await api.get<ProposalRecord[]>("/proposals", { params });
       return data;
     },
+    enabled: options?.enabled ?? true,
   });
 }
 

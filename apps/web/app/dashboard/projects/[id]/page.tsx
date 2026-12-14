@@ -50,7 +50,13 @@ export default function ProjectDetailsPage() {
   const params = useParams()
   const router = useRouter()
   const { user } = useAuthStore()
+  const canEditProject = hasPermissions(user?.roles, [Permission.PROJECTS_EDIT])
   const canDeleteProject = hasPermissions(user?.roles, [Permission.PROJECTS_DELETE])
+  const canManageShoots = hasPermissions(user?.roles, [Permission.SHOOTS_MANAGE])
+  const canManageChecklists = hasPermissions(user?.roles, [Permission.CHECKLISTS_MANAGE])
+  const canViewClients = hasPermissions(user?.roles, [Permission.CLIENTS_VIEW])
+  const canViewFinance = hasPermissions(user?.roles, [Permission.FINANCE_VIEW])
+  const canViewDeliverables = hasPermissions(user?.roles, [Permission.DELIVERABLES_VIEW])
   const projectId = params.id as string
   const { data: project, isLoading, error } = useProject(projectId)
   const { mutate: deleteProject, isPending: isDeleting } = useDeleteProject()
@@ -122,11 +128,13 @@ export default function ProjectDetailsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <SharePortalDialog project={project as any} />
-          <Button variant="outline" size="sm" onClick={() => setIsEditDialogOpen(true)}>
-            <Edit className="mr-2 h-4 w-4" />
-            Edit
-          </Button>
+          {canEditProject && <SharePortalDialog project={project as any} />}
+          {canEditProject && (
+            <Button variant="outline" size="sm" onClick={() => setIsEditDialogOpen(true)}>
+              <Edit className="mr-2 h-4 w-4" />
+              Edit
+            </Button>
+          )}
           
           {canDeleteProject && (
             <AlertDialog>
@@ -161,8 +169,8 @@ export default function ProjectDetailsPage() {
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="shoots">Shoots</TabsTrigger>
-          <TabsTrigger value="deliverables">Post-Production</TabsTrigger>
-          <TabsTrigger value="invoices">Invoices</TabsTrigger>
+          {canViewDeliverables && <TabsTrigger value="deliverables">Post-Production</TabsTrigger>}
+          {canViewFinance && <TabsTrigger value="invoices">Invoices</TabsTrigger>}
           <TabsTrigger value="gallery" disabled>Gallery</TabsTrigger>
         </TabsList>
 
@@ -232,18 +240,24 @@ export default function ProjectDetailsPage() {
                             <p className="text-sm text-muted-foreground">Client</p>
                         </div>
                         </div>
-                        <div className="flex items-center space-x-2 text-sm">
-                            <Mail className="h-4 w-4 text-muted-foreground" />
-                            <a href={`mailto:${project.client.email}`} className="hover:underline">{project.client.email}</a>
-                        </div>
+                        {canViewClients && project.client.email && (
+                          <div className="flex items-center space-x-2 text-sm">
+                              <Mail className="h-4 w-4 text-muted-foreground" />
+                              <a href={`mailto:${project.client.email}`} className="hover:underline">{project.client.email}</a>
+                          </div>
+                        )}
                     </>
                 ) : (
                     <p className="text-sm text-muted-foreground">No client associated.</p>
                 )}
-                 <Separator className="my-4" />
-                 <Button variant="outline" className="w-full" onClick={() => router.push(`/dashboard/clients/${project.clientId}`)}>
-                    View Client Profile
-                 </Button>
+                 {canViewClients && (
+                   <>
+                     <Separator className="my-4" />
+                     <Button variant="outline" className="w-full" onClick={() => router.push(`/dashboard/clients/${project.clientId}`)}>
+                        View Client Profile
+                     </Button>
+                   </>
+                 )}
               </CardContent>
             </Card>
           </div>
@@ -265,11 +279,11 @@ export default function ProjectDetailsPage() {
                     )}
                   </CardDescription>
                 </div>
-                <CreateShootDialog projectId={projectId} />
+                {canManageShoots && <CreateShootDialog projectId={projectId} />}
               </CardHeader>
               <CardContent className="grid gap-6 md:grid-cols-2">
                 <ShootAssignments shoot={project.shoots[0]} />
-                <ChecklistManager shootId={project.shoots[0].id} />
+                <ChecklistManager shootId={project.shoots[0].id} readOnly={!canManageChecklists} />
               </CardContent>
             </Card>
           )}
@@ -309,15 +323,19 @@ export default function ProjectDetailsPage() {
                                       </DropdownMenuTrigger>
                                       <DropdownMenuContent align="end">
                                         <DropdownMenuItem onClick={() => setViewingShoot(shoot)}>View</DropdownMenuItem>
-                                        <DropdownMenuItem onClick={() => setEditingShoot(shoot)}>
-                                          <Pencil className="mr-2 h-4 w-4" /> Edit
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                          className="text-destructive"
-                                          onClick={() => setDeletingShoot(shoot)}
-                                        >
-                                          <Trash className="mr-2 h-4 w-4" /> Delete
-                                        </DropdownMenuItem>
+                                        {canManageShoots && (
+                                          <DropdownMenuItem onClick={() => setEditingShoot(shoot)}>
+                                            <Pencil className="mr-2 h-4 w-4" /> Edit
+                                          </DropdownMenuItem>
+                                        )}
+                                        {canManageShoots && (
+                                          <DropdownMenuItem
+                                            className="text-destructive"
+                                            onClick={() => setDeletingShoot(shoot)}
+                                          >
+                                            <Trash className="mr-2 h-4 w-4" /> Delete
+                                          </DropdownMenuItem>
+                                        )}
                                       </DropdownMenuContent>
                                     </DropdownMenu>
                                 </div>
@@ -329,27 +347,33 @@ export default function ProjectDetailsPage() {
                         No shoots scheduled yet.
                     </div>
                 )}
-                <div className="mt-4">
-                     <CreateShootDialog projectId={projectId} />
-                </div>
+                {canManageShoots && (
+                  <div className="mt-4">
+                       <CreateShootDialog projectId={projectId} />
+                  </div>
+                )}
             </CardContent>
            </Card>
         </TabsContent>
 
-        <TabsContent value="deliverables" className="space-y-4">
-          <ProjectDeliverablesTab projectId={projectId} />
-        </TabsContent>
+        {canViewDeliverables && (
+          <TabsContent value="deliverables" className="space-y-4">
+            <ProjectDeliverablesTab projectId={projectId} />
+          </TabsContent>
+        )}
 
-        <TabsContent value="invoices" className="space-y-6">
-          <ProjectProfitabilityStrip projectId={projectId} />
-          <InvoicesList projectId={projectId} />
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-              Project Costs &amp; Crew Payouts
-            </h3>
-            <ExpensesList projectId={projectId} />
-          </div>
-        </TabsContent>
+        {canViewFinance && (
+          <TabsContent value="invoices" className="space-y-6">
+            <ProjectProfitabilityStrip projectId={projectId} />
+            <InvoicesList projectId={projectId} />
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                Project Costs &amp; Crew Payouts
+              </h3>
+              <ExpensesList projectId={projectId} />
+            </div>
+          </TabsContent>
+        )}
 
         {/* Helper Dialogs */}
         <ViewShootDialog 

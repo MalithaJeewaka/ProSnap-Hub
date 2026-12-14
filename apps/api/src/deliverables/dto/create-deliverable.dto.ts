@@ -73,8 +73,13 @@ export class ListDeliverablesQueryDto {
   stage?: string;
 
   @IsOptional()
-  @IsUUID()
+  @IsString()
   assigneeId?: string;
+
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsOptional()
+  @IsBoolean()
+  unassignedOnly?: boolean;
 
   @IsOptional()
   @IsIn(Object.values(DeliverableType))

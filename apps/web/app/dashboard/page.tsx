@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { Permission, hasPermissions, type ProjectRecord } from "@lumi/shared"
+import { Permission, Role, hasPermissions, type ProjectRecord, type ShootRecord } from "@lumi/shared"
 import {
   ArrowUpRight,
   Calendar,
@@ -36,6 +36,8 @@ import { Button } from "@/components/ui/button"
 import { DashboardWidgets } from "@/features/dashboard/components/dashboard-widgets"
 import { FinanceStats } from "@/features/finance/components/finance-stats"
 import { QuickBookModal } from "@/features/projects/components/quick-book-modal"
+import { CrewDashboard } from "@/features/dashboard/components/crew-dashboard"
+import { EditorDashboard } from "@/features/dashboard/components/editor-dashboard"
 
 const CLOSED_PROJECT_STATUSES = new Set(["COMPLETED", "CANCELLED"])
 
@@ -83,9 +85,31 @@ export default function DashboardPage() {
   const { user } = useAuthStore()
   const roles = user?.roles
   const canViewProjects = hasPermissions(roles, [Permission.PROJECTS_VIEW])
+  const canCreateProjects = hasPermissions(roles, [Permission.PROJECTS_CREATE])
   const canManageUsers = hasPermissions(roles, [Permission.USERS_MANAGE])
   const canViewFinance = hasPermissions(roles, [Permission.FINANCE_VIEW])
+  const canViewClients = hasPermissions(roles, [Permission.CLIENTS_VIEW])
+  const canViewProposals = hasPermissions(roles, [Permission.PROPOSALS_VIEW])
+  const canManageProposals = hasPermissions(roles, [Permission.PROPOSALS_MANAGE])
+  const canViewDeliverables = hasPermissions(roles, [Permission.DELIVERABLES_VIEW])
+  const canViewEquipment = hasPermissions(roles, [Permission.EQUIPMENT_VIEW])
+  const canViewShoots = hasPermissions(roles, [Permission.SHOOTS_VIEW])
+  const canManageShoots = hasPermissions(roles, [Permission.SHOOTS_MANAGE])
+  const canManageSettings = hasPermissions(roles, [Permission.SETTINGS_MANAGE])
   const isSuperAdmin = hasPermissions(roles, [Permission.TENANTS_MANAGE])
+  const isOperationsManager =
+    (canManageShoots || canCreateProjects) && !canViewFinance && !isSuperAdmin
+  const isCrewMember =
+    (roles?.includes(Role.PHOTOGRAPHER) || roles?.includes(Role.CAMERAMAN)) &&
+    !canViewFinance &&
+    !canManageShoots &&
+    !isSuperAdmin
+  const isEditorMember =
+    Boolean(roles?.includes(Role.EDITOR)) &&
+    !canViewFinance &&
+    !canManageShoots &&
+    !isSuperAdmin
+  const skipExecutiveQueries = isCrewMember || isEditorMember
 
   const { data: tenants } = useQuery({
     queryKey: ["tenants"],
@@ -96,7 +120,7 @@ export default function DashboardPage() {
   const { data: projects } = useQuery({
     queryKey: ["projects"],
     queryFn: projectsApi.findAll,
-    enabled: canViewProjects,
+    enabled: canViewProjects && !skipExecutiveQueries,
   })
 
   const { data: users } = useQuery({
@@ -105,19 +129,40 @@ export default function DashboardPage() {
     enabled: canManageUsers && !isSuperAdmin,
   })
 
-  const { data: finance } = useFinanceStats()
-  const { data: studioSettings } = useStudioSettings(!isSuperAdmin)
-  const { data: clients } = useClients({ enabled: !isSuperAdmin })
-  const { data: deliverableSummary } = useDeliverableSummary()
-  const { data: proposals } = useProposals()
+  const { data: finance } = useFinanceStats(undefined, {
+    enabled: canViewFinance && !isSuperAdmin,
+  })
+  const { data: studioSettings } = useStudioSettings(!isSuperAdmin && canManageSettings)
+  const { data: clients } = useClients({ enabled: !isSuperAdmin && canViewClients })
+  const { data: deliverableSummary } = useDeliverableSummary({
+    enabled: !isSuperAdmin && canViewDeliverables && !skipExecutiveQueries,
+  })
+  const { data: proposals } = useProposals(undefined, {
+    enabled: !isSuperAdmin && canViewProposals,
+  })
+  const { data: upcomingShoots } = useQuery({
+    queryKey: ["dashboard-shoots-all-upcoming"],
+    queryFn: async () => (await api.get<ShootRecord[]>("/shoots", { params: { scope: "upcoming" } })).data,
+    enabled: isOperationsManager && canViewShoots,
+  })
   const { data: equipmentList } = useQuery({
     queryKey: ["equipment"],
     queryFn: async () => (await api.get<any[]>("/equipment")).data,
-    enabled: !isSuperAdmin,
+    enabled: !isSuperAdmin && canViewEquipment && !skipExecutiveQueries,
   })
   const [checklistDismissed, setChecklistDismissed] = useState(false)
 
+  if (isEditorMember) {
+    return <EditorDashboard />
+  }
+
+  if (isCrewMember) {
+    return <CrewDashboard />
+  }
+
   const currencyCode = studioSettings?.currencyCode || "USD"
+  const pendingProposalsCount =
+    proposals?.filter((p) => p.status === "SENT").length ?? 0
 
   const onboardingSteps = [
     {
@@ -152,8 +197,8 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* First-Time Onboarding Checklist */}
-      {!isSuperAdmin && !checklistDismissed && !allOnboardingDone && (
+      {/* First-Time Onboarding Checklist (Executive / Settings Owners only) */}
+      {!isSuperAdmin && canManageSettings && !checklistDismissed && !allOnboardingDone && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <div>
@@ -209,7 +254,11 @@ export default function DashboardPage() {
 
       {/* Hero Row */}
       <div className="grid gap-5 xl:grid-cols-12">
-        <div className="grid gap-4 sm:grid-cols-3 xl:col-span-8">
+        <div
+          className={`grid gap-4 ${
+            isOperationsManager ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+          } xl:col-span-8`}
+        >
           {canViewProjects && (
             <KpiCard
               subtitle="Studio Pipeline"
@@ -217,6 +266,33 @@ export default function DashboardPage() {
               value={activeProjects ?? "…"}
               hint={projects ? `${projects.length} total projects` : undefined}
               href="/dashboard/projects"
+            />
+          )}
+          {isOperationsManager && canViewShoots && (
+            <KpiCard
+              subtitle="Schedule"
+              title="Upcoming Shoots"
+              value={upcomingShoots?.length ?? "…"}
+              hint="Scheduled sessions"
+              href="/dashboard/calendar"
+            />
+          )}
+          {isOperationsManager && canViewProposals && (
+            <KpiCard
+              subtitle="Sales Pipeline"
+              title="Pending Proposals"
+              value={proposals ? pendingProposalsCount : "…"}
+              hint="Awaiting client signature"
+              href="/dashboard/proposals"
+            />
+          )}
+          {isOperationsManager && canViewDeliverables && (
+            <KpiCard
+              subtitle="Post-Production"
+              title="Overdue Edits"
+              value={deliverableSummary?.overdueCount ?? "…"}
+              hint={`${deliverableSummary?.activeCount ?? 0} active deliverables`}
+              href="/dashboard/post-production"
             />
           )}
           {canViewFinance && (
@@ -258,7 +334,9 @@ export default function DashboardPage() {
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <Sparkles className="h-3.5 w-3.5" /> Product Lumi
               </span>
-              <Badge variant="outline" className="text-[10px]">1-Step</Badge>
+              <Badge variant="outline" className="text-[10px]">
+                {isOperationsManager ? "Operations" : "1-Step"}
+              </Badge>
             </div>
             <CardTitle className="mt-2 text-2xl font-bold tracking-tight">
               Quick Book Studio
@@ -276,11 +354,19 @@ export default function DashboardPage() {
                 </Button>
               }
             />
-            <Link href="/dashboard/equipment/operations" className="w-full">
-              <Button variant="outline" className="w-full">
-                <Calendar className="mr-1.5 h-4 w-4" /> Equipment Command Center
-              </Button>
-            </Link>
+            {isOperationsManager && canManageProposals ? (
+              <Link href="/dashboard/proposals" className="w-full">
+                <Button variant="outline" className="w-full">
+                  <Plus className="mr-1.5 h-4 w-4" /> New Proposal
+                </Button>
+              </Link>
+            ) : (
+              <Link href="/dashboard/equipment/operations" className="w-full">
+                <Button variant="outline" className="w-full">
+                  <Calendar className="mr-1.5 h-4 w-4" /> Equipment Command Center
+                </Button>
+              </Link>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -288,42 +374,46 @@ export default function DashboardPage() {
       {canViewFinance && <FinanceStats />}
 
       {/* Actionable Attention Strip */}
-      {!isSuperAdmin && (
+      {!isSuperAdmin && (canViewDeliverables || canViewEquipment) && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Link
-            href="/dashboard/post-production"
-            className="flex items-center justify-between rounded-xl border bg-card p-4 hover:bg-muted/30 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <Layers className="h-5 w-5 text-violet-500" />
-              <div>
-                <p className="text-sm font-medium">Overdue Post-Production Edits</p>
-                <p className="text-xs text-muted-foreground">
-                  {deliverableSummary?.activeCount ?? 0} active deliverable(s) in pipeline
-                </p>
-              </div>
-            </div>
-            <Badge
-              variant={(deliverableSummary?.overdueCount ?? 0) > 0 ? "destructive" : "secondary"}
+          {canViewDeliverables && (
+            <Link
+              href="/dashboard/post-production"
+              className="flex items-center justify-between rounded-xl border bg-card p-4 hover:bg-muted/30 transition-colors"
             >
-              {deliverableSummary?.overdueCount ?? 0} overdue
-            </Badge>
-          </Link>
-          <Link
-            href="/dashboard/equipment/operations"
-            className="flex items-center justify-between rounded-xl border bg-card p-4 hover:bg-muted/30 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <Wrench className="h-5 w-5 text-amber-500" />
-              <div>
-                <p className="text-sm font-medium">Gear Currently In Use</p>
-                <p className="text-xs text-muted-foreground">
-                  Open Command Center to check items in
-                </p>
+              <div className="flex items-center gap-3">
+                <Layers className="h-5 w-5 text-violet-500" />
+                <div>
+                  <p className="text-sm font-medium">Overdue Post-Production Edits</p>
+                  <p className="text-xs text-muted-foreground">
+                    {deliverableSummary?.activeCount ?? 0} active deliverable(s) in pipeline
+                  </p>
+                </div>
               </div>
-            </div>
-            <Badge variant="outline">{inUseGearCount} out</Badge>
-          </Link>
+              <Badge
+                variant={(deliverableSummary?.overdueCount ?? 0) > 0 ? "destructive" : "secondary"}
+              >
+                {deliverableSummary?.overdueCount ?? 0} overdue
+              </Badge>
+            </Link>
+          )}
+          {canViewEquipment && (
+            <Link
+              href="/dashboard/equipment/operations"
+              className="flex items-center justify-between rounded-xl border bg-card p-4 hover:bg-muted/30 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <Wrench className="h-5 w-5 text-amber-500" />
+                <div>
+                  <p className="text-sm font-medium">Gear Currently In Use</p>
+                  <p className="text-xs text-muted-foreground">
+                    Open Command Center to check items in
+                  </p>
+                </div>
+              </div>
+              <Badge variant="outline">{inUseGearCount} out</Badge>
+            </Link>
+          )}
         </div>
       )}
 

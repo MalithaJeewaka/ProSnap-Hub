@@ -10,7 +10,7 @@ import {
   Query,
   Request,
 } from '@nestjs/common';
-import { Permission, Role } from '@lumi/shared';
+import { Permission, Role, hasPermissions } from '@lumi/shared';
 import { RequirePermissions } from '../auth/guards/permissions.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
@@ -33,16 +33,18 @@ export class ClientsController {
   @Get()
   @RequirePermissions(Permission.CLIENTS_VIEW)
   findAll(@Request() req: AuthenticatedRequest, @Query() pagination: PaginationQueryDto) {
+    const canViewFinance = hasPermissions(req.user.roles, [Permission.FINANCE_VIEW]);
     if (req.user.roles.includes(Role.SUPER_ADMIN)) {
       return this.clientsService.findAllGlobal(pagination);
     }
-    return this.clientsService.findAll(req.user.tenantId, pagination);
+    return this.clientsService.findAll(req.user.tenantId, pagination, canViewFinance);
   }
 
   @Get(':id/overview')
   @RequirePermissions(Permission.CLIENTS_VIEW)
   getOverview(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
-    return this.clientsService.getOverview(id, req.user.tenantId);
+    const canViewFinance = hasPermissions(req.user.roles, [Permission.FINANCE_VIEW]);
+    return this.clientsService.getOverview(id, req.user.tenantId, canViewFinance);
   }
 
   @Get(':id')

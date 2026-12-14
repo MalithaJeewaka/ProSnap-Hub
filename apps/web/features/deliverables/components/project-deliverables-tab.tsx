@@ -6,8 +6,11 @@ import {
   DELIVERABLE_STAGES,
   DeliverableStage,
   DeliverableType,
+  Permission,
+  hasPermissions,
   type DeliverableRecord,
 } from "@lumi/shared";
+import { useAuthStore } from "@/store/use-auth-store";
 import {
   useCreateDeliverable,
   useDeliverables,
@@ -37,6 +40,8 @@ import {
 import { ExternalLink, Loader2, Pencil, Plus, Sparkles } from "lucide-react";
 
 export function ProjectDeliverablesTab({ projectId }: { projectId: string }) {
+  const { user } = useAuthStore();
+  const canViewClients = hasPermissions(user?.roles, [Permission.CLIENTS_VIEW]);
   const { data: deliverables, isLoading } = useDeliverables({ projectId });
   const { mutateAsync: createDeliverable } = useCreateDeliverable();
   const { mutate: updateDeliverable } = useUpdateDeliverable();
@@ -184,8 +189,9 @@ export function ProjectDeliverablesTab({ projectId }: { projectId: string }) {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          {(item.stage === DeliverableStage.CLIENT_PROOFING ||
-                            item.stage === DeliverableStage.DELIVERED) && (
+                          {canViewClients &&
+                            (item.stage === DeliverableStage.CLIENT_PROOFING ||
+                              item.stage === DeliverableStage.DELIVERED) && (
                             <WhatsAppShareButton
                               size="icon"
                               variant="ghost"

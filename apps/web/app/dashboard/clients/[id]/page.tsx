@@ -37,11 +37,16 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Permission, hasPermissions } from '@lumi/shared';
+import { useAuthStore } from '@/store/use-auth-store';
 
 export default function Client360Page() {
   const params = useParams();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+  const canViewFinance = hasPermissions(user?.roles, [Permission.FINANCE_VIEW]);
+  const canManageFinance = hasPermissions(user?.roles, [Permission.FINANCE_MANAGE]);
   const id = params.id as string;
 
   const { data: overview, isLoading, error } = useQuery({
@@ -164,9 +169,11 @@ export default function Client360Page() {
           >
             <FolderPlus className="mr-2 h-4 w-4" /> + New Project
           </Button>
-          <Button onClick={() => setIsInvoiceOpen(true)}>
-            <FilePlus className="mr-2 h-4 w-4" /> + New Invoice
-          </Button>
+          {canManageFinance && (
+            <Button onClick={() => setIsInvoiceOpen(true)}>
+              <FilePlus className="mr-2 h-4 w-4" /> + New Invoice
+            </Button>
+          )}
           <Link href={`/dashboard/clients/${client.id}/edit`}>
             <Button variant="outline">
               <Edit className="mr-2 h-4 w-4" /> Edit
@@ -176,40 +183,46 @@ export default function Client360Page() {
       </div>
 
       {/* Financial Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground uppercase">Total Billed</p>
-            <p className="text-2xl font-bold mt-1">${summary.totalBilled.toFixed(2)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground uppercase">Total Paid (LTV)</p>
-            <p className="text-2xl font-bold mt-1 text-green-600">${summary.totalPaid.toFixed(2)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground uppercase">Balance Due</p>
-            <p className="text-2xl font-bold mt-1 text-amber-600">${summary.balanceDue.toFixed(2)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground uppercase">Overdue</p>
-            <p className="text-2xl font-bold mt-1 text-red-600">${summary.overdueAmount.toFixed(2)}</p>
-          </CardContent>
-        </Card>
-      </div>
+      {canViewFinance && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-xs font-medium text-muted-foreground uppercase">Total Billed</p>
+              <p className="text-2xl font-bold mt-1">${(summary.totalBilled ?? 0).toFixed(2)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-xs font-medium text-muted-foreground uppercase">Total Paid (LTV)</p>
+              <p className="text-2xl font-bold mt-1 text-green-600">${(summary.totalPaid ?? 0).toFixed(2)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-xs font-medium text-muted-foreground uppercase">Balance Due</p>
+              <p className="text-2xl font-bold mt-1 text-amber-600">${(summary.balanceDue ?? 0).toFixed(2)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-xs font-medium text-muted-foreground uppercase">Overdue</p>
+              <p className="text-2xl font-bold mt-1 text-red-600">${(summary.overdueAmount ?? 0).toFixed(2)}</p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Tabbed Workspace */}
       <Tabs defaultValue="overview" className="space-y-4">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="projects">Projects &amp; Shoots ({client.projects.length})</TabsTrigger>
-          <TabsTrigger value="invoices">Invoices ({client.invoices.length})</TabsTrigger>
-          <TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger>
+          {canViewFinance && (
+            <TabsTrigger value="invoices">Invoices ({(client.invoices ?? []).length})</TabsTrigger>
+          )}
+          {canViewFinance && (
+            <TabsTrigger value="payments">Payments ({(payments ?? []).length})</TabsTrigger>
+          )}
           <TabsTrigger value="activity">Activity &amp; Notes</TabsTrigger>
         </TabsList>
 
@@ -373,90 +386,94 @@ export default function Client360Page() {
         </TabsContent>
 
         {/* Invoices Tab */}
-        <TabsContent value="invoices">
-          <div className="rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Number</TableHead>
-                  <TableHead>Project</TableHead>
-                  <TableHead>Issued</TableHead>
-                  <TableHead>Due</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="text-right">Balance</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {client.invoices.length === 0 ? (
+        {canViewFinance && (
+          <TabsContent value="invoices">
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center h-24 text-muted-foreground">
-                      No invoices yet.
-                    </TableCell>
+                    <TableHead>Number</TableHead>
+                    <TableHead>Project</TableHead>
+                    <TableHead>Issued</TableHead>
+                    <TableHead>Due</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                    <TableHead className="text-right">Balance</TableHead>
                   </TableRow>
-                ) : (
-                  client.invoices.map((inv: any) => (
-                    <TableRow
-                      key={inv.id}
-                      className="cursor-pointer hover:bg-muted/50"
-                      onClick={() => setSelectedInvoiceId(inv.id)}
-                    >
-                      <TableCell className="font-medium">{inv.number}</TableCell>
-                      <TableCell>{inv.project?.title || 'Standalone'}</TableCell>
-                      <TableCell>{formatCalendarDate(inv.issuedDate)}</TableCell>
-                      <TableCell>{formatCalendarDate(inv.dueDate)}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{inv.status}</Badge>
-                      </TableCell>
-                      <TableCell className="text-right">${Number(inv.total).toFixed(2)}</TableCell>
-                      <TableCell className="text-right font-medium">
-                        ${Number(inv.balanceDue).toFixed(2)}
+                </TableHeader>
+                <TableBody>
+                  {(client.invoices ?? []).length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center h-24 text-muted-foreground">
+                        No invoices yet.
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </TabsContent>
+                  ) : (
+                    (client.invoices ?? []).map((inv: any) => (
+                      <TableRow
+                        key={inv.id}
+                        className="cursor-pointer hover:bg-muted/50"
+                        onClick={() => setSelectedInvoiceId(inv.id)}
+                      >
+                        <TableCell className="font-medium">{inv.number}</TableCell>
+                        <TableCell>{inv.project?.title || 'Standalone'}</TableCell>
+                        <TableCell>{formatCalendarDate(inv.issuedDate)}</TableCell>
+                        <TableCell>{formatCalendarDate(inv.dueDate)}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{inv.status}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">${Number(inv.total).toFixed(2)}</TableCell>
+                        <TableCell className="text-right font-medium">
+                          ${Number(inv.balanceDue).toFixed(2)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+        )}
 
         {/* Payments Ledger Tab */}
-        <TabsContent value="payments">
-          <div className="rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Invoice #</TableHead>
-                  <TableHead>Method</TableHead>
-                  <TableHead>Reference</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {payments.length === 0 ? (
+        {canViewFinance && (
+          <TabsContent value="payments">
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center h-24 text-muted-foreground">
-                      No payments recorded yet.
-                    </TableCell>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Invoice #</TableHead>
+                    <TableHead>Method</TableHead>
+                    <TableHead>Reference</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
                   </TableRow>
-                ) : (
-                  payments.map((pay: any) => (
-                    <TableRow key={pay.id}>
-                      <TableCell>{formatCalendarDate(pay.date)}</TableCell>
-                      <TableCell className="font-medium">{pay.invoiceNumber}</TableCell>
-                      <TableCell>{pay.method}</TableCell>
-                      <TableCell>{pay.reference || '—'}</TableCell>
-                      <TableCell className="text-right font-medium text-green-600">
-                        ${Number(pay.amount).toFixed(2)}
+                </TableHeader>
+                <TableBody>
+                  {(payments ?? []).length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center h-24 text-muted-foreground">
+                        No payments recorded yet.
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </TabsContent>
+                  ) : (
+                    (payments ?? []).map((pay: any) => (
+                      <TableRow key={pay.id}>
+                        <TableCell>{formatCalendarDate(pay.date)}</TableCell>
+                        <TableCell className="font-medium">{pay.invoiceNumber}</TableCell>
+                        <TableCell>{pay.method}</TableCell>
+                        <TableCell>{pay.reference || '—'}</TableCell>
+                        <TableCell className="text-right font-medium text-green-600">
+                          ${Number(pay.amount).toFixed(2)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+        )}
 
         {/* Activity & Notes Tab */}
         <TabsContent value="activity" className="grid gap-6 md:grid-cols-2">
@@ -511,15 +528,19 @@ export default function Client360Page() {
         </TabsContent>
       </Tabs>
 
-      <CreateInvoiceDialog
-        open={isInvoiceOpen}
-        onOpenChange={setIsInvoiceOpen}
-        initialData={{ clientId: client.id } as any}
-      />
-      <ViewInvoiceDialog
-        invoiceId={selectedInvoiceId}
-        onClose={() => setSelectedInvoiceId(null)}
-      />
+      {canManageFinance && (
+        <CreateInvoiceDialog
+          open={isInvoiceOpen}
+          onOpenChange={setIsInvoiceOpen}
+          initialData={{ clientId: client.id } as any}
+        />
+      )}
+      {canViewFinance && (
+        <ViewInvoiceDialog
+          invoiceId={selectedInvoiceId}
+          onClose={() => setSelectedInvoiceId(null)}
+        />
+      )}
     </div>
   );
 }

@@ -22,7 +22,11 @@ function invalidateExpenseQueries(queryClient: ReturnType<typeof useQueryClient>
   queryClient.invalidateQueries({ queryKey: ["project-profitability"] });
 }
 
-export const useExpenses = (projectId?: string, status?: string) => {
+export const useExpenses = (
+  projectId?: string,
+  status?: string,
+  options?: { enabled?: boolean },
+) => {
   return useQuery({
     queryKey: ["expenses", projectId ?? "all", status ?? "all"],
     queryFn: async () => {
@@ -32,6 +36,7 @@ export const useExpenses = (projectId?: string, status?: string) => {
       const { data } = await api.get<Expense[]>("/expenses", { params });
       return data;
     },
+    enabled: options?.enabled ?? true,
   });
 };
 

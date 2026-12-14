@@ -7,8 +7,12 @@ import {
   DELIVERABLE_STAGES,
   DeliverableStage,
   DeliverableType,
+  Permission,
+  Role,
+  hasPermissions,
   type DeliverableRecord,
 } from "@lumi/shared";
+import { useAuthStore } from "@/store/use-auth-store";
 import {
   useDeliverables,
   useDeliverableSummary,
@@ -64,6 +68,11 @@ function isOverdue(d: DeliverableRecord): boolean {
 }
 
 export default function PostProductionBoardPage() {
+  const { user } = useAuthStore();
+  const isEditorDefault =
+    Boolean(user?.roles?.includes(Role.EDITOR)) &&
+    !hasPermissions(user?.roles, [Permission.PROJECTS_EDIT]);
+  const [queueScope, setQueueScope] = useState<"MINE" | "ALL">(isEditorDefault ? "MINE" : "ALL");
   const [search, setSearch] = useState("");
   const [assigneeId, setAssigneeId] = useState<string>("ALL");
   const [type, setType] = useState<string>("ALL");
@@ -73,14 +82,21 @@ export default function PostProductionBoardPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<DeliverableRecord | null>(null);
 
+  const effectiveAssigneeId =
+    queueScope === "MINE" && user?.id
+      ? user.id
+      : assigneeId !== "ALL"
+        ? assigneeId
+        : undefined;
+
   const filters = useMemo(
     () => ({
       search: search.trim() || undefined,
-      assigneeId: assigneeId !== "ALL" ? assigneeId : undefined,
+      assigneeId: effectiveAssigneeId,
       type: type !== "ALL" ? (type as DeliverableType) : undefined,
       overdueOnly: overdueOnly || undefined,
     }),
-    [search, assigneeId, type, overdueOnly],
+    [search, effectiveAssigneeId, type, overdueOnly],
   );
 
   const { data: deliverables, isLoading } = useDeliverables(filters);
@@ -178,6 +194,25 @@ export default function PostProductionBoardPage() {
 
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center rounded-md border p-0.5">
+          <Button
+            size="sm"
+            variant={queueScope === "MINE" ? "default" : "ghost"}
+            className="h-8 px-3 text-xs"
+            onClick={() => setQueueScope("MINE")}
+          >
+            My Queue
+          </Button>
+          <Button
+            size="sm"
+            variant={queueScope === "ALL" ? "default" : "ghost"}
+            className="h-8 px-3 text-xs"
+            onClick={() => setQueueScope("ALL")}
+          >
+            All Studio
+          </Button>
+        </div>
+
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input

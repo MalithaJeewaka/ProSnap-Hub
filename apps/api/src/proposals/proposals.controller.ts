@@ -24,25 +24,25 @@ export class ProposalsController {
   constructor(private readonly proposalsService: ProposalsService) {}
 
   @Get()
-  @RequirePermissions(Permission.PROJECTS_VIEW)
+  @RequirePermissions(Permission.PROPOSALS_VIEW)
   findAll(@Request() req: AuthenticatedRequest, @Query() query: ListProposalsQueryDto) {
     return this.proposalsService.findAll(req.user.tenantId, query);
   }
 
   @Get(':id')
-  @RequirePermissions(Permission.PROJECTS_VIEW)
+  @RequirePermissions(Permission.PROPOSALS_VIEW)
   findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.proposalsService.findOne(id, req.user.tenantId);
   }
 
   @Post()
-  @RequirePermissions(Permission.PROJECTS_CREATE)
+  @RequirePermissions(Permission.PROPOSALS_MANAGE)
   create(@Request() req: AuthenticatedRequest, @Body() dto: CreateProposalDto) {
     return this.proposalsService.create(req.user.tenantId, dto);
   }
 
   @Patch(':id')
-  @RequirePermissions(Permission.PROJECTS_EDIT)
+  @RequirePermissions(Permission.PROPOSALS_MANAGE)
   update(
     @Param('id') id: string,
     @Request() req: AuthenticatedRequest,
@@ -52,13 +52,13 @@ export class ProposalsController {
   }
 
   @Post(':id/send')
-  @RequirePermissions(Permission.PROJECTS_EDIT)
+  @RequirePermissions(Permission.PROPOSALS_MANAGE)
   send(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.proposalsService.send(id, req.user.tenantId);
   }
 
   @Delete(':id')
-  @RequirePermissions(Permission.PROJECTS_DELETE)
+  @RequirePermissions(Permission.PROPOSALS_MANAGE)
   remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.proposalsService.remove(id, req.user.tenantId);
   }

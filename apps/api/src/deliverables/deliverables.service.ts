@@ -62,7 +62,11 @@ export class DeliverablesService {
       tenantId,
       ...(query.projectId ? { projectId: query.projectId } : {}),
       ...(query.stage ? { stage: query.stage as DeliverableStage } : {}),
-      ...(query.assigneeId ? { assigneeId: query.assigneeId } : {}),
+      ...(query.unassignedOnly || query.assigneeId === 'unassigned'
+        ? { assigneeId: null }
+        : query.assigneeId
+          ? { assigneeId: query.assigneeId }
+          : {}),
       ...(query.type ? { type: query.type as any } : {}),
     };
 
@@ -85,29 +89,33 @@ export class DeliverablesService {
     });
   }
 
-  async getSummary(tenantId: string): Promise<DeliverableSummaryDto> {
+  async getSummary(tenantId: string, assigneeId?: string): Promise<DeliverableSummaryDto> {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const startOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const scopeWhere: Prisma.DeliverableWhereInput = {
+      tenantId,
+      ...(assigneeId ? { assigneeId } : {}),
+    };
 
     const [activeCount, overdueCount, awaitingProofingCount, deliveredThisMonthCount] =
       await Promise.all([
         this.prisma.deliverable.count({
-          where: { tenantId, stage: { not: DeliverableStage.DELIVERED } },
+          where: { ...scopeWhere, stage: { not: DeliverableStage.DELIVERED } },
         }),
         this.prisma.deliverable.count({
           where: {
-            tenantId,
+            ...scopeWhere,
             stage: { not: DeliverableStage.DELIVERED },
             dueDate: { lt: now },
           },
         }),
         this.prisma.deliverable.count({
-          where: { tenantId, stage: DeliverableStage.CLIENT_PROOFING },
+          where: { ...scopeWhere, stage: DeliverableStage.CLIENT_PROOFING },
         }),
         this.prisma.deliverable.count({
           where: {
-            tenantId,
+            ...scopeWhere,
             stage: DeliverableStage.DELIVERED,
             deliveredAt: { gte: startOfMonth, lt: startOfNextMonth },
           },

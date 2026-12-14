@@ -50,6 +50,12 @@ export enum Permission {
   SETTINGS_MANAGE = 'SETTINGS_MANAGE',
   BANK_SETTINGS_MANAGE = 'BANK_SETTINGS_MANAGE',
   AUDIT_VIEW = 'AUDIT_VIEW',
+
+  // Proposals & Post-Production Deliverables
+  PROPOSALS_VIEW = 'PROPOSALS_VIEW',
+  PROPOSALS_MANAGE = 'PROPOSALS_MANAGE',
+  DELIVERABLES_VIEW = 'DELIVERABLES_VIEW',
+  DELIVERABLES_MANAGE = 'DELIVERABLES_MANAGE',
 }
 
 const ALL_TENANT_PERMISSIONS = Object.values(Permission).filter(
@@ -92,6 +98,10 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     Permission.USERS_VIEW,
     Permission.CLIENTS_VIEW,
     Permission.CLIENTS_MANAGE,
+    Permission.PROPOSALS_VIEW,
+    Permission.PROPOSALS_MANAGE,
+    Permission.DELIVERABLES_VIEW,
+    Permission.DELIVERABLES_MANAGE,
   ],
 
   PHOTOGRAPHER: [
@@ -133,6 +143,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     Permission.PHOTOS_VIEW,
     Permission.PHOTOS_UPLOAD,
     Permission.PHOTOS_EDIT,
+    Permission.DELIVERABLES_VIEW,
+    Permission.DELIVERABLES_MANAGE,
     Permission.TASKS_VIEW,
     Permission.TASKS_MANAGE,
     Permission.COMMENTS_VIEW,
@@ -145,6 +157,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     Permission.FINANCE_MANAGE,
     Permission.PROJECTS_VIEW,
     Permission.CLIENTS_VIEW,
+    Permission.PROPOSALS_VIEW,
   ],
 
   FREELANCER: [
